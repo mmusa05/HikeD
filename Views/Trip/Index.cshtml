@@ -1,0 +1,66 @@
+@model IEnumerable<HikeD.Models.Trip>
+@{
+    ViewData["Title"] = "My Trips";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4" data-aos="fade-down">
+    <h2>My Upcoming Trips</h2>
+    <a href="/Trip/Create" class="btn btn-primary-custom"><i class="fas fa-plus me-2"></i> Plan New Trip</a>
+</div>
+
+@if (!Model.Any())
+{
+    <div class="text-center py-5" data-aos="fade-up">
+        <i class="fas fa-route fa-3x text-muted mb-3"></i>
+        <h5 class="text-muted">No trips planned yet.</h5>
+        <a href="/Trip/Create" class="btn btn-primary-custom mt-3">Plan Your First Trip</a>
+    </div>
+}
+else
+{
+    <div class="row g-4">
+        @foreach (var trip in Model)
+        {
+            <div class="col-md-6" data-aos="fade-up">
+                <div class="rounded-card @(trip.Status == "Completed" ? "opacity-75" : "")">
+                    <div class="d-flex justify-content-between border-bottom pb-3 mb-3">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="rounded d-flex align-items-center justify-content-center bg-success bg-opacity-10"
+                                 style="width:60px;height:60px;flex-shrink:0;">
+                                <i class="fas fa-mountain fa-2x text-success"></i>
+                            </div>
+                            <div>
+                                <h5 class="mb-0 fw-bold">@(trip.Trail?.Name ?? "Unknown Trail")</h5>
+                                <small class="text-muted">
+                                    <i class="fas fa-calendar-alt me-1"></i>
+                                    @trip.TripDate.ToString("MMM dd, yyyy") • @trip.DurationDays Day@(trip.DurationDays > 1 ? "s" : "")
+                                </small>
+                            </div>
+                        </div>
+                        @{
+                            var badgeClass = trip.Status == "Upcoming" ? "bg-success" :
+                                             trip.Status == "Completed" ? "bg-secondary" : "bg-warning text-dark";
+                        }
+                        <span class="badge @badgeClass bg-opacity-10 border h-50 px-3 py-2">@trip.Status</span>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        @if (trip.Status != "Completed")
+                        {
+                            <a href="/TrackTrip/Track/@trip.TripId" class="btn btn-outline-primary flex-grow-1">
+                                <i class="fas fa-running me-2"></i> Track Trip
+                            </a>
+                        }
+                        <form method="post" action="/Trip/Delete/@trip.TripId"
+                              onsubmit="return confirm('Delete this trip?');" style="margin:0;">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-outline-danger">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}

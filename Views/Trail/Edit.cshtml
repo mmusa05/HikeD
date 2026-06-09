@@ -1,0 +1,366 @@
+@model HikeD.Models.Trail
+@{
+    ViewData["Title"] = "Edit Trail";
+    Layout = "_LayoutAdmin";
+    var mapsKey = ViewBag.GoogleMapsApiKey as string ?? "";
+}
+
+<div class="mb-4 d-flex justify-content-between align-items-center" data-aos="fade-down">
+    <div>
+        <h2>Edit Trail: @Model.Name</h2>
+    </div>
+    <a href="/Trail/AdminView" class="btn btn-outline-secondary"><i class="fas fa-times me-2"></i>Cancel</a>
+</div>
+
+<div class="rounded-card" data-aos="fade-up">
+    <form method="post" action="/Trail/Edit/@Model.TrailId" enctype="multipart/form-data">
+        @Html.AntiForgeryToken()
+        <div class="row g-4">
+
+            @* ── LEFT: Trail Fields ── *@
+            <div class="col-md-8">
+                <div class="form-floating mb-3">
+                    <input type="text" class="form-control" id="name" name="name" value="@Model.Name" required>
+                    <label for="name">Trail Name</label>
+                </div>
+
+                <div class="form-floating mb-3">
+                    <input type="text" class="form-control" id="location" name="location" value="@Model.Location">
+                    <label for="location">Location</label>
+                </div>
+
+                <div class="form-floating mb-3">
+                    <textarea class="form-control" id="description" name="description"
+                              style="height: 150px">@Model.Description</textarea>
+                    <label for="description">Detailed Description</label>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3">
+                        <div class="form-floating">
+                            <input type="number" step="0.1" class="form-control" id="distanceKm"
+                                   name="distanceKm" value="@Model.DistanceKm">
+                            <label for="distanceKm">Distance (km)</label>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-floating">
+                            <input type="number" step="1" class="form-control" id="elevationGain"
+                                   name="elevationGain" value="@Model.ElevationGain">
+                            <label for="elevationGain">Elevation (m)</label>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-floating">
+                            <select class="form-select" id="difficulty" name="difficulty">
+                                <option value="Easy">Easy</option>
+                                <option value="Moderate">Moderate</option>
+                                <option value="Hard">Hard</option>
+                                <option value="Very Hard">Very Hard</option>
+                            </select>
+                            <script>
+                                document.getElementById('difficulty').value = '@Model.Difficulty';
+                            </script>
+                            <label for="difficulty">Difficulty</label>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-floating">
+                            <input type="text" class="form-control" id="estimatedTime"
+                                   name="estimatedTime" value="@Model.EstimatedTime">
+                            <label for="estimatedTime">Est. Time</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-8">
+                        <div class="form-floating">
+                            <input type="text" class="form-control" id="bestSeason"
+                                   name="bestSeason" value="@Model.BestSeason">
+                            <label for="bestSeason">Best Season</label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Location Picker -->
+                <div class="border rounded p-4 mb-3" style="border-color: var(--border-color) !important;">
+                    <h5 class="fw-bold mb-1"><i class="fas fa-map-marker-alt text-danger me-2"></i>Location Picker</h5>
+                    <p class="text-muted small mb-3">Click on the map to update the trail starting point. You can also drag the marker or use GPS.</p>
+
+                    <div id="trailEditMap" class="rounded overflow-hidden mb-3" style="height: 300px; border: 1px solid var(--border-color);"></div>
+
+                    <div id="coordsPreview" class="alert alert-success py-2 px-3 small mb-3">
+                        <i class="fas fa-check-circle me-1"></i>
+                        Current location: <span id="coordsText" class="font-monospace fw-bold">@Model.Latitude.ToString("F5"), @Model.Longitude.ToString("F5")</span>
+                        <button type="button" class="btn btn-sm btn-outline-success ms-2" onclick="useMyLocation()">
+                            <i class="fas fa-crosshairs me-1"></i> Use GPS
+                        </button>
+                    </div>
+
+                    <div class="row g-3 mb-2">
+                        <div class="col-md-6">
+                            <div class="form-floating">
+                                <input type="number" step="any" class="form-control" id="latitude"
+                                       name="latitude" value="@Model.Latitude" oninput="syncMapFromInputs()">
+                                <label for="latitude"><i class="fas fa-crosshairs me-1"></i>Latitude</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-floating">
+                                <input type="number" step="any" class="form-control" id="longitude"
+                                       name="longitude" value="@Model.Longitude" oninput="syncMapFromInputs()">
+                                <label for="longitude"><i class="fas fa-crosshairs me-1"></i>Longitude</label>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="useMyLocation()">
+                        <i class="fas fa-crosshairs me-1"></i> Snap to My GPS
+                    </button>
+                </div>
+
+                <div class="form-check mb-4">
+                    <input class="form-check-input" type="checkbox" id="isActive" name="isActive"
+                           value="true" @(Model.IsActive ? "checked" : "")>
+                    <label class="form-check-label" for="isActive">Trail is Active / Visible</label>
+                </div>
+
+                @* ── IMAGE UPLOAD SECTION ── *@
+                <div class="mb-4">
+                    <label class="form-label fw-bold"><i class="fas fa-images me-2 text-primary"></i>Trail Images</label>
+
+                    @* Existing images *@
+                    @if (Model.Images != null && Model.Images.Any())
+                    {
+                        <div class="row g-2 mb-3" id="existingImages">
+                            @foreach (var img in Model.Images)
+                            {
+                                <div class="col-6 col-md-3" id="imgCard-@img.ImageId">
+                                    <div class="position-relative border rounded overflow-hidden" style="height:120px;">
+                                        <img src="@img.ImagePath" alt="Trail image"
+                                             class="w-100 h-100" style="object-fit:cover;">
+
+                                        @if (img.IsPrimary)
+                                        {
+                                            <span class="position-absolute top-0 start-0 badge bg-success m-1">
+                                                <i class="fas fa-star me-1"></i>Primary
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <button type="button"
+                                                    class="position-absolute top-0 start-0 btn btn-sm btn-warning m-1 py-0 px-1"
+                                                    style="font-size:.7rem;"
+                                                    onclick="setPrimary(@img.ImageId, @Model.TrailId)">
+                                                <i class="fas fa-star"></i>
+                                            </button>
+                                        }
+
+                                        <label class="position-absolute top-0 end-0 m-1" title="Mark for deletion">
+                                            <input type="checkbox" name="deleteImageIds"
+                                                   value="@img.ImageId"
+                                                   class="delete-checkbox"
+                                                   onchange="toggleDeleteOverlay(this, @img.ImageId)">
+                                            <span class="badge bg-danger" style="cursor:pointer;">
+                                                <i class="fas fa-trash"></i>
+                                            </span>
+                                        </label>
+
+                                        <div id="overlay-@img.ImageId"
+                                             class="position-absolute top-0 start-0 w-100 h-100 d-none"
+                                             style="background:rgba(220,53,69,.5); pointer-events:none;">
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-muted small mb-2"><i class="fas fa-info-circle me-1"></i>No images yet.</p>
+                    }
+
+                    <div class="border border-2 border-dashed rounded p-3 text-center"
+                         id="dropZone"
+                         style="cursor:pointer; border-color: var(--primary-color, #198754) !important;">
+                        <i class="fas fa-cloud-upload-alt fa-2x mb-2 text-muted"></i>
+                        <p class="mb-1 text-muted small">Click or drag &amp; drop to add images</p>
+                        <p class="text-muted" style="font-size:.75rem;">JPG, PNG, WEBP &bull; Multiple allowed</p>
+                        <input type="file" id="imageUpload" name="images" multiple
+                               accept=".jpg,.jpeg,.png,.webp,.gif"
+                               class="d-none">
+                    </div>
+
+                    <div id="previewContainer" class="row g-2 mt-2"></div>
+                </div>
+
+                <button type="submit" class="btn btn-primary-custom py-2 px-4">
+                    <i class="fas fa-save me-2"></i> Update Trail
+                </button>
+            </div>
+
+            @* ── RIGHT: Summary ── *@
+            <div class="col-md-4">
+                <div class="rounded-card" style="background: var(--card-bg);">
+                    <h6 class="fw-bold mb-3">Trail Summary</h6>
+                    <div class="text-muted small">
+                        <div class="mb-2"><strong>ID:</strong> #@Model.TrailId</div>
+                        <div class="mb-2"><strong>Difficulty:</strong> @Model.Difficulty</div>
+                        <div class="mb-2"><strong>Distance:</strong> @Model.DistanceKm km</div>
+                        <div class="mb-2"><strong>Images:</strong> @(Model.Images?.Count ?? 0) uploaded</div>
+                        <div><strong>Status:</strong>
+                            @if (Model.IsActive)
+                            {
+                                <span class="badge bg-success">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">Inactive</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </form>
+</div>
+
+@* Hidden form for Set Primary *@
+<form id="setPrimaryForm" method="post" action="/Trail/SetPrimaryImage" style="display:none;">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="imageId" id="primaryImageId">
+    <input type="hidden" name="trailId" value="@Model.TrailId">
+</form>
+
+@section Scripts {
+<script>
+    let editMap, editMarker;
+    const initLat = @Model.Latitude;
+    const initLng = @Model.Longitude;
+
+    window.initTrailEditMap = function () {
+        const hasCoords = initLat !== 0 || initLng !== 0;
+        const center = hasCoords ? { lat: initLat, lng: initLng } : { lat: 33.7294, lng: 73.0931 };
+
+        editMap = new google.maps.Map(document.getElementById('trailEditMap'), {
+            center: center,
+            zoom: hasCoords ? 13 : 11,
+            mapTypeId: 'terrain'
+        });
+
+        if (hasCoords) {
+            editMarker = new google.maps.Marker({
+                position: center,
+                map: editMap,
+                animation: google.maps.Animation.DROP,
+                icon: { url: 'http://maps.google.com/mapfiles/ms/icons/red-dot.png' },
+                draggable: true,
+                title: 'Trail Start'
+            });
+            editMarker.addListener('dragend', (e) => {
+                updatePin(e.latLng.lat(), e.latLng.lng());
+            });
+        }
+
+        editMap.addListener('click', (e) => {
+            placePin(e.latLng.lat(), e.latLng.lng());
+        });
+    };
+
+    function placePin(lat, lng) {
+        const pos = { lat, lng };
+        if (!editMarker) {
+            editMarker = new google.maps.Marker({
+                position: pos,
+                map: editMap,
+                animation: google.maps.Animation.DROP,
+                icon: { url: 'http://maps.google.com/mapfiles/ms/icons/red-dot.png' },
+                draggable: true,
+                title: 'Trail Start'
+            });
+            editMarker.addListener('dragend', (e) => {
+                updatePin(e.latLng.lat(), e.latLng.lng());
+            });
+        } else {
+            editMarker.setPosition(pos);
+        }
+        updatePin(lat, lng);
+        editMap.panTo(pos);
+    }
+
+    function updatePin(lat, lng) {
+        document.getElementById('latitude').value = lat.toFixed(6);
+        document.getElementById('longitude').value = lng.toFixed(6);
+        document.getElementById('coordsText').textContent = lat.toFixed(5) + ', ' + lng.toFixed(5);
+    }
+
+    function syncMapFromInputs() {
+        const lat = parseFloat(document.getElementById('latitude').value);
+        const lng = parseFloat(document.getElementById('longitude').value);
+        if (!isNaN(lat) && !isNaN(lng)) {
+            placePin(lat, lng);
+            editMap.setCenter({ lat, lng });
+        }
+    }
+
+    function useMyLocation() {
+        if (!navigator.geolocation) { alert('Geolocation not supported.'); return; }
+        navigator.geolocation.getCurrentPosition(
+            pos => {
+                placePin(pos.coords.latitude, pos.coords.longitude);
+                editMap.setZoom(14);
+            },
+            () => alert('Could not detect your location.')
+        );
+    }
+
+    // Drop zone for image upload
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('imageUpload');
+    const preview  = document.getElementById('previewContainer');
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.style.background = 'rgba(25,135,84,.08)'; });
+    dropZone.addEventListener('dragleave', () => dropZone.style.background = '');
+    dropZone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropZone.style.background = '';
+        fileInput.files = e.dataTransfer.files;
+        showPreviews(e.dataTransfer.files);
+    });
+    fileInput.addEventListener('change', () => showPreviews(fileInput.files));
+
+    function showPreviews(files) {
+        preview.innerHTML = '';
+        Array.from(files).forEach(file => {
+            const reader = new FileReader();
+            reader.onload = e => {
+                preview.innerHTML += `
+                    <div class="col-6 col-md-3">
+                        <div class="border rounded overflow-hidden position-relative" style="height:120px;">
+                            <img src="${e.target.result}" class="w-100 h-100" style="object-fit:cover;">
+                            <span class="position-absolute bottom-0 start-0 w-100 text-center
+                                         bg-dark bg-opacity-50 text-white py-1"
+                                  style="font-size:.7rem;">${file.name}</span>
+                        </div>
+                    </div>`;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function toggleDeleteOverlay(checkbox, imageId) {
+        const overlay = document.getElementById('overlay-' + imageId);
+        overlay.classList.toggle('d-none', !checkbox.checked);
+    }
+
+    function setPrimary(imageId, trailId) {
+        document.getElementById('primaryImageId').value = imageId;
+        document.getElementById('setPrimaryForm').submit();
+    }
+</script>
+<script async defer
+    src="https://maps.googleapis.com/maps/api/js?key=@mapsKey&callback=initTrailEditMap">
+</script>
+}

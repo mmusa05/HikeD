@@ -1,0 +1,264 @@
+@{
+    ViewData["Title"] = "EMERGENCY SOS";
+    var mapsKey = ViewBag.GoogleMapsApiKey as string ?? "";
+}
+
+<div class="container-fluid" data-aos="zoom-in">
+    <div class="row justify-content-center">
+        <div class="col-md-8 text-center mb-4">
+            <i class="fas fa-exclamation-triangle fa-4x text-danger mb-3 pulse-icon"></i>
+            <h1 class="text-danger fw-bold display-5">EMERGENCY SOS</h1>
+            <p class="lead text-muted">Confirm your location and emergency type below. Rescue teams will be notified immediately.</p>
+        </div>
+    </div>
+
+    <div class="row justify-content-center g-4">
+        <!-- Left: Form -->
+        <div class="col-md-5">
+            <div class="rounded-card border border-danger border-2 shadow-lg">
+
+                <h6 class="fw-bold mb-3"><i class="fas fa-map-marker-alt text-danger me-2"></i>Your Location</h6>
+
+                <div id="locationDisplay" class="bg-danger bg-opacity-10 p-3 rounded mb-3 border border-danger border-opacity-25">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="text-danger fw-bold small"><i class="fas fa-satellite-dish me-1"></i> Location Status</span>
+                        <span id="locationStatus" class="badge bg-secondary">Not detected</span>
+                    </div>
+                    <div id="coordsDisplay" class="font-monospace small text-muted">Tap "Get My Location" below</div>
+                    <div id="accuracyDisplay" class="text-muted" style="font-size:0.78rem;"></div>
+                </div>
+
+                <div class="d-flex gap-2 mb-3">
+                    <button class="btn btn-outline-danger flex-grow-1" type="button" onclick="getLiveLocation()">
+                        <i class="fas fa-crosshairs me-2"></i> Get My Location
+                    </button>
+                    <button class="btn btn-outline-secondary" type="button" onclick="toggleManual()" id="manualToggle">
+                        <i class="fas fa-keyboard"></i>
+                    </button>
+                </div>
+
+                <div id="manualEntry" style="display:none;" class="mb-3">
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <div class="form-floating">
+                                <input type="number" step="any" class="form-control form-control-sm" id="manualLat" placeholder="Latitude" oninput="updateManualCoords()">
+                                <label for="manualLat">Latitude</label>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="form-floating">
+                                <input type="number" step="any" class="form-control form-control-sm" id="manualLng" placeholder="Longitude" oninput="updateManualCoords()">
+                                <label for="manualLng">Longitude</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Mini Google Map -->
+                <div id="miniMap" class="rounded mb-3 overflow-hidden" style="height:160px; display:none; border:1px solid var(--border-color);"></div>
+
+                <hr>
+
+                <div class="form-floating mb-3">
+                    <select class="form-select border-danger" id="emType">
+                        <option>Severe Injury / Broken Bone</option>
+                        <option>Lost / Disoriented</option>
+                        <option>Medical Emergency (Heart/Breathing)</option>
+                        <option>Animal Attack</option>
+                        <option>Trapped / Unable to move</option>
+                    </select>
+                    <label for="emType">Nature of Emergency</label>
+                </div>
+
+                <div class="form-floating mb-4">
+                    <textarea class="form-control" id="details" style="height: 90px" placeholder="Details"></textarea>
+                    <label for="details">Additional Details (Optional)</label>
+                </div>
+
+                @Html.AntiForgeryToken()
+                <button type="button" class="btn btn-danger w-100 py-3 fs-5 fw-bold text-uppercase" onclick="triggerSOS()">
+                    <i class="fas fa-broadcast-tower me-2"></i> Transmit SOS Signal
+                </button>
+                <a href="/Trail" class="btn btn-outline-secondary w-100 mt-3 py-2">Cancel / False Alarm</a>
+            </div>
+        </div>
+
+        <!-- Right: Full Google Map -->
+        <div class="col-md-6">
+            <div class="rounded-card p-0 overflow-hidden position-relative" style="min-height:500px;">
+                <div id="fullMap" style="width:100%; height:500px;"></div>
+                <div class="position-absolute top-0 start-0 w-100 p-3 d-flex justify-content-between align-items-center"
+                     style="background:linear-gradient(180deg,rgba(0,0,0,0.55) 0%,transparent 100%); pointer-events:none;">
+                    <div class="text-white fw-bold"><i class="fas fa-map me-2"></i>Live Map</div>
+                    <div class="badge bg-dark bg-opacity-75 font-monospace" id="mapStatusBadge">
+                        <i class="fas fa-satellite text-warning me-1"></i> Awaiting GPS
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    @@keyframes pulseIcon { 0% { transform:scale(1); opacity:1; } 50% { transform:scale(1.2); opacity:.8; } 100% { transform:scale(1); opacity:1; } }
+    .pulse-icon { animation: pulseIcon 1.5s infinite; }
+</style>
+
+@section Scripts {
+<script>
+    let userLat = null, userLng = null;
+    let fullMap = null, fullMarker = null, miniMap = null, miniMarker = null;
+
+    // Called by Google Maps script callback
+    window.initEmergencyMap = function () {
+        const defaultCenter = { lat: 33.7294, lng: 73.0931 };
+
+        fullMap = new google.maps.Map(document.getElementById('fullMap'), {
+            center: defaultCenter,
+            zoom: 12,
+            mapTypeId: 'terrain',
+            styles: [{ featureType: 'poi', stylers: [{ visibility: 'off' }] }]
+        });
+
+        // Allow clicking on full map to set location
+        fullMap.addListener('click', (e) => {
+            userLat = e.latLng.lat().toFixed(6);
+            userLng = e.latLng.lng().toFixed(6);
+            placeMarker(parseFloat(userLat), parseFloat(userLng));
+            updateLocationUI(userLat, userLng, null, 'Map Click');
+        });
+    };
+
+    function placeMarker(lat, lng) {
+        const pos = { lat, lng };
+
+        if (!fullMarker) {
+            fullMarker = new google.maps.Marker({
+                position: pos, map: fullMap,
+                animation: google.maps.Animation.DROP,
+                icon: { url: 'http://maps.google.com/mapfiles/ms/icons/red-dot.png' }
+            });
+        } else {
+            fullMarker.setPosition(pos);
+        }
+        fullMap.panTo(pos);
+        fullMap.setZoom(14);
+
+        // Mini map
+        const miniEl = document.getElementById('miniMap');
+        miniEl.style.display = 'block';
+        if (!miniMap) {
+            miniMap = new google.maps.Map(miniEl, { center: pos, zoom: 14, disableDefaultUI: true });
+            miniMarker = new google.maps.Marker({ position: pos, map: miniMap });
+        } else {
+            miniMap.setCenter(pos);
+            miniMarker.setPosition(pos);
+        }
+
+        document.getElementById('mapStatusBadge').innerHTML =
+            '<i class="fas fa-satellite text-success me-1"></i> GPS Locked';
+    }
+
+    function updateLocationUI(lat, lng, accuracy, source) {
+        document.getElementById('locationStatus').className = 'badge bg-success';
+        document.getElementById('locationStatus').textContent = source || 'Detected';
+        document.getElementById('coordsDisplay').innerHTML =
+            '<span class="text-success fw-bold">Lat: ' + lat + ', Lng: ' + lng + '</span>';
+        if (accuracy)
+            document.getElementById('accuracyDisplay').textContent = 'Accuracy: ~' + accuracy + ' meters';
+    }
+
+    function getLiveLocation() {
+        const btn = event.target.closest('button');
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i> Detecting...';
+        btn.disabled = true;
+
+        if (!navigator.geolocation) {
+            alert('Geolocation not supported.');
+            btn.innerHTML = '<i class="fas fa-crosshairs me-2"></i> Get My Location';
+            btn.disabled = false;
+            return;
+        }
+
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                userLat = pos.coords.latitude.toFixed(6);
+                userLng = pos.coords.longitude.toFixed(6);
+                const acc = pos.coords.accuracy.toFixed(0);
+                placeMarker(parseFloat(userLat), parseFloat(userLng));
+                updateLocationUI(userLat, userLng, acc, 'GPS Locked');
+                btn.innerHTML = '<i class="fas fa-check me-2"></i> Location Detected';
+                btn.className = 'btn btn-success flex-grow-1';
+                btn.disabled = false;
+            },
+            (err) => {
+                document.getElementById('locationStatus').className = 'badge bg-danger';
+                document.getElementById('locationStatus').textContent = 'Failed';
+                document.getElementById('coordsDisplay').textContent = 'Could not detect. Enter manually.';
+                document.getElementById('manualEntry').style.display = 'block';
+                btn.innerHTML = '<i class="fas fa-crosshairs me-2"></i> Retry';
+                btn.disabled = false;
+            },
+            { enableHighAccuracy: true, timeout: 12000 }
+        );
+    }
+
+    function toggleManual() {
+        const el = document.getElementById('manualEntry');
+        el.style.display = el.style.display === 'none' ? 'block' : 'none';
+    }
+
+    function updateManualCoords() {
+        const lat = document.getElementById('manualLat').value;
+        const lng = document.getElementById('manualLng').value;
+        if (lat && lng) {
+            userLat = parseFloat(lat).toFixed(6);
+            userLng = parseFloat(lng).toFixed(6);
+            placeMarker(parseFloat(userLat), parseFloat(userLng));
+            updateLocationUI(userLat, userLng, null, 'Manual Entry');
+        }
+    }
+
+    function triggerSOS() {
+        if (!userLat) {
+            Swal.fire({ icon: 'warning', title: 'Location Required', text: 'Please detect or enter your GPS location first.', confirmButtonColor: '#dc3545' });
+            return;
+        }
+
+        Swal.fire({
+            title: 'TRANSMITTING SOS...',
+            html: 'Connecting to Rescue Center<br><br><div class="spinner-border text-danger" role="status"></div>',
+            showConfirmButton: false, allowOutsideClick: false, timer: 2000
+        }).then(async () => {
+            try {
+                const formData = new FormData();
+                formData.append('emergencyType', document.getElementById('emType').value);
+                formData.append('description', document.getElementById('details').value || 'Emergency via SOS.');
+                formData.append('latitude', userLat);
+                formData.append('longitude', userLng);
+                formData.append('injurySeverity', 'Unknown');
+                const token = document.querySelector('input[name="__RequestVerificationToken"]');
+                if (token) formData.append('__RequestVerificationToken', token.value);
+
+                const res = await fetch('/Emergency/Report', { method: 'POST', body: formData });
+                const data = await res.json();
+
+                if (data.success) {
+                    Swal.fire({
+                        icon: 'success', title: 'SOS RECEIVED',
+                        html: 'Rescue teams have been notified.<br><small class="text-muted">Location: ' + userLat + ', ' + userLng + '</small><br><br>Stay put and conserve battery.',
+                        confirmButtonColor: '#dc3545', confirmButtonText: 'I Understand'
+                    });
+                } else {
+                    Swal.fire({ icon: 'error', title: 'Error', text: data.error || 'Could not send SOS. Call emergency services.' });
+                }
+            } catch (e) {
+                Swal.fire({ icon: 'error', title: 'Connection Error', text: 'Please call emergency services directly.' });
+            }
+        });
+    }
+</script>
+<script async defer
+    src="https://maps.googleapis.com/maps/api/js?key=@mapsKey&callback=initEmergencyMap">
+</script>
+}

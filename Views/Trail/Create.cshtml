@@ -1,0 +1,198 @@
+@{
+    ViewData["Title"] = "Add New Trail";
+    Layout = "_LayoutAdmin";
+    var mapsKey = ViewBag.GoogleMapsApiKey as string ?? "";
+}
+
+<div class="mb-4 d-flex justify-content-between align-items-center" data-aos="fade-down">
+    <div>
+        <h2>Add New Trail</h2>
+        <p class="text-muted">Enter the details for the new trail.</p>
+    </div>
+    <a href="/Trail/AdminView" class="btn btn-outline-secondary"><i class="fas fa-times me-2"></i>Cancel</a>
+</div>
+
+<div class="rounded-card" data-aos="fade-up">
+    <form method="post" action="/Trail/Create" enctype="multipart/form-data">
+        @Html.AntiForgeryToken()
+        <div class="row g-4">
+            <div class="col-md-8">
+                <div class="form-floating mb-3">
+                    <input type="text" class="form-control" id="name" name="name" placeholder="Trail Name" required>
+                    <label for="name">Trail Name</label>
+                </div>
+
+                <div class="form-floating mb-3">
+                    <input type="text" class="form-control" id="location" name="location" placeholder="Location" required>
+                    <label for="location">Location (Park, City, State)</label>
+                </div>
+
+                <div class="form-floating mb-3">
+                    <textarea class="form-control" id="description" name="description" placeholder="Description" style="height: 150px"></textarea>
+                    <label for="description">Detailed Description</label>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <input type="number" class="form-control" id="distanceKm" name="distanceKm" placeholder="Distance" step="0.1" required>
+                            <label for="distanceKm">Distance (km)</label>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <input type="number" class="form-control" id="elevationGain" name="elevationGain" placeholder="Elevation Gain" required>
+                            <label for="elevationGain">Elevation Gain (m)</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <div class="form-floating">
+                            <select class="form-select" id="difficulty" name="difficulty">
+                                <option value="Easy">Easy</option>
+                                <option value="Moderate">Moderate</option>
+                                <option value="Hard">Hard</option>
+                            </select>
+                            <label for="difficulty">Difficulty</label>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-floating">
+                            <input type="text" class="form-control" id="estimatedTime" name="estimatedTime" placeholder="Est. Time">
+                            <label for="estimatedTime">Estimated Time</label>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-floating">
+                            <input type="text" class="form-control" id="bestSeason" name="bestSeason" placeholder="Best Season">
+                            <label for="bestSeason">Best Season</label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Location Picker -->
+                <div class="border rounded p-4 mb-3" style="border-color: var(--border-color) !important;">
+                    <h5 class="fw-bold mb-1"><i class="fas fa-map-marker-alt text-danger me-2"></i>Location Picker</h5>
+                    <p class="text-muted small mb-3">Click on the map to set the trail starting point. You can also drag the marker or use GPS.</p>
+
+                    <div id="trailMapPicker" class="rounded overflow-hidden mb-3" style="height: 300px; border: 1px solid var(--border-color);"></div>
+
+                    <div id="noPinWarning" class="alert alert-warning py-2 px-3 small mb-3">
+                        <i class="fas fa-map-pin me-1"></i> Click anywhere on the map to drop the trail pin, or use GPS.
+                    </div>
+                    <div id="coordsPreview" class="alert alert-success py-2 px-3 small mb-3 d-none">
+                        <i class="fas fa-check-circle me-1"></i>
+                        Location set: <span id="coordsText" class="font-monospace fw-bold"></span>
+                        <button type="button" class="btn btn-sm btn-outline-success ms-2" onclick="useMyLocation()">
+                            <i class="fas fa-crosshairs me-1"></i> Use GPS
+                        </button>
+                    </div>
+
+                    <div class="row g-3 mb-2">
+                        <div class="col-md-6">
+                            <div class="form-floating">
+                                <input type="number" step="any" class="form-control" id="latitude" name="latitude" placeholder="Latitude" oninput="syncMapFromInputs()">
+                                <label for="latitude"><i class="fas fa-crosshairs me-1"></i>Latitude</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-floating">
+                                <input type="number" step="any" class="form-control" id="longitude" name="longitude" placeholder="Longitude" oninput="syncMapFromInputs()">
+                                <label for="longitude"><i class="fas fa-crosshairs me-1"></i>Longitude</label>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="useMyLocation()">
+                        <i class="fas fa-crosshairs me-1"></i> Snap to My GPS
+                    </button>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <h5 class="mb-3">Trail Images</h5>
+                <div class="mb-4">
+                    <input type="file" class="form-control" id="images" name="images" multiple accept=".jpg,.jpeg,.png,.webp,.gif">
+                    <div class="form-text">Upload one or more trail images.</div>
+                </div>
+
+                <div class="form-check form-switch mb-4">
+                    <input class="form-check-input" type="checkbox" id="isActive" name="isActive" value="true" checked>
+                    <label class="form-check-label" for="isActive">Trail is Active (Visible to users)</label>
+                </div>
+
+                <button type="submit" class="btn btn-primary-custom w-100 py-3">
+                    <i class="fas fa-save me-2"></i> Save Trail
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+<script>
+    let trailMap, trailMarker;
+
+    window.initTrailCreateMap = function () {
+        trailMap = new google.maps.Map(document.getElementById('trailMapPicker'), {
+            center: { lat: 33.7294, lng: 73.0931 },
+            zoom: 11,
+            mapTypeId: 'terrain'
+        });
+
+        trailMap.addListener('click', (e) => {
+            placePin(e.latLng.lat(), e.latLng.lng());
+        });
+    };
+
+    function placePin(lat, lng) {
+        const pos = { lat, lng };
+        if (!trailMarker) {
+            trailMarker = new google.maps.Marker({
+                position: pos,
+                map: trailMap,
+                animation: google.maps.Animation.DROP,
+                icon: { url: 'http://maps.google.com/mapfiles/ms/icons/red-dot.png' },
+                draggable: true,
+                title: 'Trail Start'
+            });
+            trailMarker.addListener('dragend', (e) => {
+                placePin(e.latLng.lat(), e.latLng.lng());
+            });
+        } else {
+            trailMarker.setPosition(pos);
+        }
+
+        document.getElementById('latitude').value = lat.toFixed(6);
+        document.getElementById('longitude').value = lng.toFixed(6);
+        document.getElementById('coordsText').textContent = lat.toFixed(5) + ', ' + lng.toFixed(5);
+        document.getElementById('coordsPreview').classList.remove('d-none');
+        document.getElementById('noPinWarning').style.display = 'none';
+        trailMap.panTo(pos);
+    }
+
+    function syncMapFromInputs() {
+        const lat = parseFloat(document.getElementById('latitude').value);
+        const lng = parseFloat(document.getElementById('longitude').value);
+        if (!isNaN(lat) && !isNaN(lng)) {
+            placePin(lat, lng);
+            trailMap.setCenter({ lat, lng });
+        }
+    }
+
+    function useMyLocation() {
+        if (!navigator.geolocation) { alert('Geolocation not supported.'); return; }
+        navigator.geolocation.getCurrentPosition(
+            pos => {
+                placePin(pos.coords.latitude, pos.coords.longitude);
+                trailMap.setZoom(14);
+            },
+            () => alert('Could not detect your location.')
+        );
+    }
+</script>
+<script async defer
+    src="https://maps.googleapis.com/maps/api/js?key=@mapsKey&callback=initTrailCreateMap">
+</script>
+}

@@ -1,0 +1,218 @@
+@model IEnumerable<HikeD.Models.Trip>
+@{
+    ViewData["Title"] = "Track Trip";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4" data-aos="fade-down">
+    <div>
+        <h2><i class="fas fa-running text-success me-2"></i>Track a Trip</h2>
+        <p class="text-muted mb-0">Select one of your planned trips to start tracking.</p>
+    </div>
+    <a href="/Trip/Create" class="btn btn-primary-custom">
+        <i class="fas fa-plus me-2"></i> Plan New Trip
+    </a>
+</div>
+
+@if (!Model.Any())
+{
+    <div class="rounded-card text-center py-5" data-aos="fade-up">
+        <i class="fas fa-map-marked-alt fa-3x text-muted mb-3"></i>
+        <h5 class="text-muted">No trips planned yet</h5>
+        <p class="text-muted small">Plan a trip first, then come back here to track it.</p>
+        <a href="/Trip/Create" class="btn btn-primary-custom mt-2">Plan a Trip</a>
+    </div>
+}
+else
+{
+    <div x-data="tripFilter()" x-init="init()">
+
+        <!-- Search + Filter Bar -->
+        <div class="rounded-card mb-4 p-3" data-aos="fade-up">
+            <div class="row g-3 align-items-center">
+                <div class="col-md-5">
+                    <div class="input-group">
+                        <span class="input-group-text border-0 bg-transparent"><i class="fas fa-search text-muted"></i></span>
+                        <input type="text" class="form-control border-0 ps-1" placeholder="Search by trail name or location…"
+                               x-model="search" style="background:transparent; box-shadow:none;">
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select border-0" x-model="difficulty" style="background:var(--card-bg); color:var(--text-main);">
+                        <option value="">All Difficulties</option>
+                        <option value="Easy">Easy</option>
+                        <option value="Moderate">Moderate</option>
+                        <option value="Hard">Hard</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select border-0" x-model="sortBy" style="background:var(--card-bg); color:var(--text-main);">
+                        <option value="date">Sort: Date</option>
+                        <option value="name">Sort: Trail Name</option>
+                        <option value="distance">Sort: Distance</option>
+                    </select>
+                </div>
+                <div class="col-md-1 text-end">
+                    <button class="btn btn-outline-secondary btn-sm rounded-pill px-3" @@click="clearFilters()"
+                            x-show="search || difficulty || sortBy !== 'date'">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Status Filter Tabs -->
+        <div class="d-flex gap-2 mb-4 flex-wrap" data-aos="fade-up">
+            <button class="btn btn-sm rounded-pill px-4"
+                    :class="statusFilter === '' ? 'btn-success' : 'btn-outline-secondary'"
+                    @@click="statusFilter = ''">
+                All <span class="badge ms-1" :class="statusFilter === '' ? 'bg-white text-success' : 'bg-secondary'" x-text="counts.all"></span>
+            </button>
+            <button class="btn btn-sm rounded-pill px-3"
+                    :class="statusFilter === 'Upcoming' ? 'btn-primary' : 'btn-outline-secondary'"
+                    @@click="statusFilter = 'Upcoming'">
+                <i class="fas fa-calendar-alt me-1"></i> Upcoming
+                <span class="badge ms-1" :class="statusFilter === 'Upcoming' ? 'bg-white text-primary' : 'bg-secondary'" x-text="counts.upcoming"></span>
+            </button>
+            <button class="btn btn-sm rounded-pill px-3"
+                    :class="statusFilter === 'Active' ? 'btn-success' : 'btn-outline-secondary'"
+                    @@click="statusFilter = 'Active'">
+                <i class="fas fa-circle text-success me-1" style="font-size:0.5rem;vertical-align:middle"></i> Active
+                <span class="badge ms-1" :class="statusFilter === 'Active' ? 'bg-white text-success' : 'bg-secondary'" x-text="counts.active"></span>
+            </button>
+            <button class="btn btn-sm rounded-pill px-3"
+                    :class="statusFilter === 'Completed' ? 'btn-secondary' : 'btn-outline-secondary'"
+                    @@click="statusFilter = 'Completed'">
+                <i class="fas fa-check me-1"></i> Completed
+                <span class="badge ms-1" :class="statusFilter === 'Completed' ? 'bg-white text-dark' : 'bg-secondary'" x-text="counts.completed"></span>
+            </button>
+        </div>
+
+        <!-- Trip Cards -->
+        <div class="row g-4">
+            <template x-for="trip in filtered" :key="trip.id">
+                <div class="col-md-6" data-aos="fade-up">
+                    <div class="rounded-card">
+                        <div class="d-flex align-items-center gap-3 border-bottom pb-3 mb-3">
+                            <div class="rounded p-3 bg-success bg-opacity-10">
+                                <i class="fas fa-mountain text-success fs-4"></i>
+                            </div>
+                            <div class="flex-grow-1">
+                                <h5 class="mb-0 fw-bold" x-text="trip.trailName"></h5>
+                                <small class="text-muted">
+                                    <i class="fas fa-map-marker-alt me-1"></i>
+                                    <span x-text="trip.location"></span>
+                                    &nbsp;•&nbsp;
+                                    <i class="fas fa-calendar-alt me-1"></i>
+                                    <span x-text="trip.date"></span>
+                                </small>
+                            </div>
+                            <span class="badge px-3 py-2"
+                                  :class="trip.status === 'Completed' ? 'bg-secondary bg-opacity-10 text-secondary border border-secondary' :
+                                          trip.status === 'Active'    ? 'bg-success bg-opacity-10 text-success border border-success' :
+                                                                        'bg-primary bg-opacity-10 text-primary border border-primary'"
+                                  x-text="trip.status"></span>
+                        </div>
+
+                        <div class="row text-center g-2 mb-3">
+                            <div class="col-4">
+                                <div class="p-2 rounded" style="background:var(--bg-main)">
+                                    <i class="fas fa-ruler-horizontal text-info mb-1 fs-6"></i>
+                                    <div class="small fw-bold" x-text="trip.distance + ' km'"></div>
+                                    <div style="font-size:0.7rem" class="text-muted">Distance</div>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-2 rounded" style="background:var(--bg-main)">
+                                    <i class="fas fa-signal text-warning mb-1 fs-6"></i>
+                                    <div class="small fw-bold" x-text="trip.difficulty"></div>
+                                    <div style="font-size:0.7rem" class="text-muted">Difficulty</div>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-2 rounded" style="background:var(--bg-main)">
+                                    <i class="fas fa-clock text-success mb-1 fs-6"></i>
+                                    <div class="small fw-bold" x-text="trip.estTime"></div>
+                                    <div style="font-size:0.7rem" class="text-muted">Est. Time</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <a :href="'/TrackTrip/Track/' + trip.id"
+                           class="btn btn-primary-custom w-100"
+                           :class="trip.status === 'Completed' ? 'btn-outline-secondary' : 'btn-primary-custom'">
+                            <i class="fas" :class="trip.status === 'Completed' ? 'fa-eye' : 'fa-play-circle'" style="margin-right:6px"></i>
+                            <span x-text="trip.status === 'Completed' ? 'View Summary' : 'Track This Trip'"></span>
+                        </a>
+                    </div>
+                </div>
+            </template>
+
+            <template x-if="filtered.length === 0">
+                <div class="col-12">
+                    <div class="rounded-card text-center py-5 text-muted">
+                        <i class="fas fa-search fa-2x mb-3"></i>
+                        <p class="mb-0">No trips match your filters.</p>
+                        <button class="btn btn-link text-success mt-2" @@click="clearFilters()">Clear filters</button>
+                    </div>
+                </div>
+            </template>
+        </div>
+
+    </div>
+}
+
+@section Scripts {
+<script>
+function tripFilter() {
+    const allTrips = [
+        @foreach (var trip in Model)
+        {
+            <text>{
+                id: @trip.TripId,
+                trailName: '@Html.Raw(trip.Trail?.Name?.Replace("'","\\'")??"Unknown")',
+                location: '@Html.Raw(trip.Trail?.Location?.Replace("'","\\'")??"—")',
+                date: '@trip.TripDate.ToString("MMM dd, yyyy")',
+                dateRaw: '@trip.TripDate.ToString("yyyy-MM-dd")',
+                distance: @(trip.Trail?.DistanceKm ?? 0),
+                difficulty: '@(trip.Trail?.Difficulty ?? "—")',
+                estTime: '@Html.Raw(trip.Trail?.EstimatedTime?.Replace("'","\\'")??"—")',
+                status: '@(trip.Status ?? "Upcoming")',
+                days: @trip.DurationDays
+            },</text>
+        }
+    ];
+
+    return {
+        allTrips,
+        search: '',
+        difficulty: '',
+        statusFilter: '',
+        sortBy: 'date',
+        counts: { all: 0, upcoming: 0, active: 0, completed: 0 },
+
+        init() { this.updateCounts(); this.$watch('allTrips', () => this.updateCounts()); },
+
+        updateCounts() {
+            this.counts.all = this.allTrips.length;
+            this.counts.upcoming  = this.allTrips.filter(t => (t.status||'Upcoming') === 'Upcoming').length;
+            this.counts.active    = this.allTrips.filter(t => t.status === 'Active').length;
+            this.counts.completed = this.allTrips.filter(t => t.status === 'Completed').length;
+        },
+
+        get filtered() {
+            let list = this.allTrips;
+            const q = this.search.toLowerCase().trim();
+            if (q) list = list.filter(t => t.trailName.toLowerCase().includes(q) || t.location.toLowerCase().includes(q));
+            if (this.difficulty) list = list.filter(t => t.difficulty === this.difficulty);
+            if (this.statusFilter) list = list.filter(t => (t.status || 'Upcoming') === this.statusFilter);
+            if (this.sortBy === 'name')     list = [...list].sort((a,b) => a.trailName.localeCompare(b.trailName));
+            if (this.sortBy === 'distance') list = [...list].sort((a,b) => b.distance - a.distance);
+            if (this.sortBy === 'date')     list = [...list].sort((a,b) => new Date(b.dateRaw) - new Date(a.dateRaw));
+            return list;
+        },
+
+        clearFilters() { this.search = ''; this.difficulty = ''; this.statusFilter = ''; this.sortBy = 'date'; }
+    };
+}
+</script>
+}

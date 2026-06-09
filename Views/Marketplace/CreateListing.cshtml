@@ -1,0 +1,105 @@
+@{
+    ViewData["Title"] = "Sell Gear";
+}
+
+<div class="mb-4 d-flex justify-content-between align-items-center" data-aos="fade-down">
+    <div>
+        <h2 class="fw-bold mb-1">List Your Gear</h2>
+        <p class="text-muted">Sell your hiking equipment to the community.</p>
+    </div>
+    <a href="/Marketplace" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-2"></i>Back</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-md-8" data-aos="fade-right">
+        <div class="rounded-card">
+            <form method="post" action="/Marketplace/CreateListing">
+                @Html.AntiForgeryToken()
+                <h5 class="fw-bold mb-4 border-bottom pb-3">Item Details</h5>
+
+                <div class="form-floating mb-3">
+                    <input type="text" class="form-control" id="title" name="title" placeholder="Title">
+                    <label for="title">Item Title (e.g. Salomon X Ultra Boots UK 10)</label>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <select class="form-select" id="category" name="category">
+                                <option value="">Select...</option>
+                                <option>Footwear</option>
+                                <option>Backpacks</option>
+                                <option>Tents & Shelter</option>
+                                <option>Navigation</option>
+                                <option>Clothing</option>
+                                <option>Safety Gear</option>
+                                <option>Other</option>
+                            </select>
+                            <label for="category">Category</label>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-floating">
+                            <input type="number" class="form-control" id="price" name="price" placeholder="Price" step="0.01">
+                            <label for="price">Price ($)</label>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-floating">
+                            <select class="form-select" id="condition" name="condition">
+                                <option>Like New</option>
+                                <option>Good</option>
+                                <option>Fair</option>
+                            </select>
+                            <label for="condition">Condition</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-floating mb-3">
+                    <textarea class="form-control" id="description" name="description" style="height:130px" placeholder="Description"></textarea>
+                    <label for="description">Description (size, usage, condition details)</label>
+                </div>
+
+                <div class="form-floating mb-4">
+                    <input type="text" class="form-control" id="contactInfo" name="contactInfo" placeholder="Contact">
+                    <label for="contactInfo">Contact Info (phone or email)</label>
+                </div>
+
+                <h5 class="fw-bold mb-3 border-bottom pb-3">Photos</h5>
+                <div class="border border-2 border-dashed rounded p-4 text-center mb-4" style="border-color: var(--border-color) !important; cursor:pointer;">
+                    <i class="fas fa-camera fa-2x text-muted mb-2"></i>
+                    <p class="text-muted mb-1">Upload photos of your item</p>
+                    <small class="text-muted">First photo will be the cover. Up to 5 photos, 10MB each.</small>
+                    <input type="file" name="images" multiple class="d-none">
+                </div>
+
+                <button type="submit" class="btn btn-primary-custom w-100 py-3 fw-bold">
+                    <i class="fas fa-tag me-2"></i>Post Listing
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-md-4" data-aos="fade-left">
+        <div class="rounded-card mb-3">
+            <h6 class="fw-bold mb-3"><i class="fas fa-star text-warning me-2"></i>Listing Tips</h6>
+            <ul class="list-unstyled text-muted small">
+                <li class="mb-2"><i class="fas fa-check text-success me-2"></i>Include brand, model, and size</li>
+                <li class="mb-2"><i class="fas fa-check text-success me-2"></i>Mention how many times used</li>
+                <li class="mb-2"><i class="fas fa-check text-success me-2"></i>Clear photos from multiple angles</li>
+                <li class="mb-2"><i class="fas fa-check text-success me-2"></i>Be honest about wear and defects</li>
+                <li><i class="fas fa-check text-success me-2"></i>Price competitively vs retail</li>
+            </ul>
+        </div>
+        <div class="rounded-card">
+            <h6 class="fw-bold mb-3"><i class="fas fa-shield-alt text-primary me-2"></i>Safety Guidelines</h6>
+            <ul class="list-unstyled text-muted small">
+                <li class="mb-2">• Meet buyers in public places</li>
+                <li class="mb-2">• No payments outside the platform</li>
+                <li class="mb-2">• Inspect item before handover</li>
+                <li>• Report suspicious listings</li>
+            </ul>
+        </div>
+    </div>
+</div>

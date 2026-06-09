@@ -1,0 +1,325 @@
+@model IEnumerable<HikeD.Models.Emergency>
+@{
+    ViewData["Title"] = "Rescue Center (Admin)";
+    Layout = "_LayoutAdmin";
+    var emergencies = Model?.ToList() ?? new List<HikeD.Models.Emergency>();
+    var rescueTeams = ViewBag.RescueTeams as IEnumerable<HikeD.Models.RescueTeam> ?? new List<HikeD.Models.RescueTeam>();
+    var active = emergencies.Count(e => e.Status == "Active" || e.Status == "Responding");
+    var mapsKey = ViewBag.GoogleMapsApiKey as string ?? "";
+    var weatherKey = ViewBag.OpenWeatherApiKey as string ?? "";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4 border-bottom border-danger pb-3">
+    <div>
+        <h2 class="text-danger fw-bold mb-1"><i class="fas fa-satellite-dish me-2 pulse-icon"></i> Rescue Command Center</h2>
+        <p class="text-muted mb-0">Live monitoring of all active SOS signals.</p>
+    </div>
+    <div class="d-flex align-items-center gap-3">
+        <!-- Weather Widget -->
+        <div id="adminWeatherWidget" class="rounded px-3 py-2 text-white" style="background:linear-gradient(135deg,#1a6eb5,#0e4d8a); min-width:180px;">
+            <div class="d-flex align-items-center gap-2">
+                <i id="wIcon" class="fas fa-cloud-sun fa-lg"></i>
+                <div>
+                    <div class="fw-bold" id="wTemp" style="font-size:1.1rem;">--°C</div>
+                    <div class="small opacity-75" id="wDesc">Loading weather...</div>
+                </div>
+            </div>
+            <div class="small opacity-75 mt-1"><i class="fas fa-map-marker-alt me-1"></i><span id="wCity">Detecting location...</span></div>
+        </div>
+        <div class="bg-danger text-white px-4 py-2 rounded-pill fw-bold">
+            <i class="fas fa-exclamation-circle me-2"></i>@active ACTIVE
+        </div>
+    </div>
+</div>
+
+@if (!emergencies.Any())
+{
+    <div class="text-center py-5">
+        <i class="fas fa-check-circle fa-3x text-success mb-3"></i>
+        <h5 class="text-muted">No active emergencies.</h5>
+    </div>
+}
+else
+{
+    <div class="row g-4">
+        <!-- Left: Emergency Cards -->
+        <div class="col-md-5" style="max-height:85vh; overflow-y:auto;">
+            @foreach (var em in emergencies)
+            {
+                var severityBadge = em.InjurySeverity == "High" || em.Status == "Active" ? "bg-danger pulse-bg" : "bg-warning text-dark";
+                <div class="rounded-card border-@(em.Status == "Active" ? "danger" : em.Status == "Responding" ? "warning" : "secondary") border mb-3 position-relative overflow-hidden"
+                     id="emCard_@em.EmergencyId">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="badge @severityBadge">@em.Status.ToUpper()</span>
+                        <div class="d-flex gap-2 align-items-center">
+                            <small class="fw-bold text-muted">ID #@em.EmergencyId</small>
+                            @if (em.Status != "Resolved")
+                            {
+                                <button class="btn btn-sm btn-outline-primary py-0 px-2"
+                                        onclick="showOnMap(@em.EmergencyId, @em.Latitude.ToString("F6"), @em.Longitude.ToString("F6"))">
+                                    <i class="fas fa-map-pin me-1"></i> Focus
+                                </button>
+                                <button class="btn btn-sm btn-outline-success py-0 px-2"
+                                        onclick="findNearestTeam(@em.EmergencyId, @em.Latitude.ToString("F6"), @em.Longitude.ToString("F6"))">
+                                    <i class="fas fa-route me-1"></i> Find Nearest
+                                </button>
+                            }
+                        </div>
+                    </div>
+                    <h5 class="fw-bold mb-1">@em.EmergencyType</h5>
+                    <p class="text-muted small mb-2">
+                        <i class="fas fa-user me-1"></i> @(em.User?.FullName ?? "Unknown") &nbsp;|&nbsp;
+                        <i class="fas fa-map-marker-alt me-1 text-danger"></i> @(em.Trail?.Name ?? "Unknown Trail")
+                    </p>
+                    <div class="p-2 rounded border mb-2 font-monospace small" style="background:var(--card-bg);">
+                        <i class="fas fa-crosshairs me-1 text-danger"></i>@em.Latitude.ToString("F4"), @em.Longitude.ToString("F4")
+                    </div>
+                    @if (!string.IsNullOrEmpty(em.Description))
+                    {
+                        <p class="small text-muted mb-3">@em.Description</p>
+                    }
+
+                    <!-- Nearest team result panel (populated by JS) -->
+                    <div id="nearestResult_@em.EmergencyId" class="mb-2" style="display:none;"></div>
+
+                    @if (em.AssignedTeam != null)
+                    {
+                        <div class="alert alert-success py-1 px-2 small mb-3 border-0">
+                            <i class="fas fa-check-circle me-1"></i> @em.AssignedTeam.TeamName Dispatched
+                        </div>
+                    }
+                    else if (em.Status != "Resolved")
+                    {
+                        <form method="post" action="/Emergency/AssignTeam" class="mb-2" id="assignForm_@em.EmergencyId">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="emergencyId" value="@em.EmergencyId" />
+                            <div class="form-floating mb-2">
+                                <select class="form-select form-select-sm" name="teamId" id="teamSelect_@em.EmergencyId" required>
+                                    <option value="">Assign Team...</option>
+                                    @foreach (var team in rescueTeams)
+                                    {
+                                        <option value="@team.TeamId">@team.TeamName</option>
+                                    }
+                                </select>
+                                <label>Dispatch Unit</label>
+                            </div>
+                            <button type="submit" class="btn btn-danger btn-sm w-100 fw-bold">
+                                <i class="fas fa-paper-plane me-1"></i> DISPATCH TEAM
+                            </button>
+                        </form>
+                    }
+
+                    @if (em.Status != "Resolved")
+                    {
+                        <form method="post" action="/Emergency/Resolve">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@em.EmergencyId" />
+                            <button type="submit" class="btn btn-outline-secondary btn-sm w-100"
+                                    onclick="return confirm('Mark this emergency as resolved?');">
+                                <i class="fas fa-check me-1"></i> Mark Resolved
+                            </button>
+                        </form>
+                    }
+                    else
+                    {
+                        <span class="badge bg-success w-100 py-2">RESOLVED</span>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- Right: Live Google Map -->
+        <div class="col-md-7">
+            <div class="rounded-card p-0 overflow-hidden" style="height:85vh; min-height:500px;">
+                <div id="adminMap" style="width:100%; height:100%;"></div>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    @@keyframes pulseIcon { 0%,100%{opacity:1;} 50%{opacity:0.5;} }
+    .pulse-icon { animation: pulseIcon 1.5s infinite; }
+    .pulse-bg { animation: pulseIcon 1s infinite; }
+    .rescue-team-marker { background:#198754; color:#fff; border-radius:50%; width:32px; height:32px; display:flex; align-items:center; justify-content:center; font-size:14px; border:2px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,.4); }
+</style>
+
+@section Scripts {
+<script>
+    // Emergencies data from server
+    const emergencies = [
+        @foreach (var em in emergencies.Where(e => e.Status != "Resolved"))
+        {
+            <text>{ id: @em.EmergencyId, lat: @em.Latitude.ToString("F6"), lng: @em.Longitude.ToString("F6"), type: "@Html.Raw(em.EmergencyType)", status: "@em.Status" },</text>
+        }
+    ];
+
+    // Hardcoded rescue team locations (mirrored from server seed)
+    const rescueTeams = [
+        @foreach (var t in rescueTeams)
+        {
+            <text>{ id: @t.TeamId, name: "@Html.Raw(t.TeamName)", lat: @t.Latitude.ToString("F6"), lng: @t.Longitude.ToString("F6"), status: "@t.AvailabilityStatus" },</text>
+        }
+    ];
+
+    let adminMap, teamMarkers = {}, emergencyMarkers = {}, routeLine = null;
+
+    window.initAdminMap = function () {
+        // Center on first active emergency or default to Islamabad/Rawalpindi area
+        const center = emergencies.length > 0
+            ? { lat: emergencies[0].lat, lng: emergencies[0].lng }
+            : { lat: 33.7294, lng: 73.0931 };
+
+        adminMap = new google.maps.Map(document.getElementById('adminMap'), {
+            center: center, zoom: 12, mapTypeId: 'terrain'
+        });
+
+        // Place rescue team markers (green)
+        rescueTeams.forEach(team => {
+            const marker = new google.maps.Marker({
+                position: { lat: team.lat, lng: team.lng },
+                map: adminMap,
+                title: team.name + ' (' + team.status + ')',
+                icon: {
+                    path: google.maps.SymbolPath.CIRCLE,
+                    scale: 10, fillColor: '#198754', fillOpacity: 1,
+                    strokeColor: '#fff', strokeWeight: 2
+                },
+                label: { text: '🛡', fontSize: '16px' }
+            });
+            const infoWindow = new google.maps.InfoWindow({
+                content: `<div style="font-family:sans-serif;padding:4px">
+                    <b>${team.name}</b><br>
+                    <span style="color:#198754">● ${team.status}</span><br>
+                    <small>${team.lat}, ${team.lng}</small>
+                </div>`
+            });
+            marker.addListener('click', () => infoWindow.open(adminMap, marker));
+            teamMarkers[team.id] = marker;
+        });
+
+        // Place emergency markers (red)
+        emergencies.forEach(em => {
+            const marker = new google.maps.Marker({
+                position: { lat: em.lat, lng: em.lng },
+                map: adminMap,
+                title: em.type,
+                animation: google.maps.Animation.BOUNCE,
+                icon: { url: 'http://maps.google.com/mapfiles/ms/icons/red-dot.png' }
+            });
+            const iw = new google.maps.InfoWindow({
+                content: `<div style="font-family:sans-serif;padding:4px">
+                    <b style="color:#dc3545">⚠ Emergency #${em.id}</b><br>
+                    ${em.type}<br><span class="badge bg-danger">${em.status}</span>
+                </div>`
+            });
+            marker.addListener('click', () => iw.open(adminMap, marker));
+            emergencyMarkers[em.id] = marker;
+        });
+    };
+
+    function showOnMap(emId, lat, lng) {
+        adminMap.panTo({ lat: parseFloat(lat), lng: parseFloat(lng) });
+        adminMap.setZoom(15);
+        if (emergencyMarkers[emId]) {
+            new google.maps.InfoWindow({ content: `<b>Emergency #${emId}</b>` })
+                .open(adminMap, emergencyMarkers[emId]);
+        }
+    }
+
+    async function findNearestTeam(emId, emLat, emLng) {
+        const btn = event.target.closest('button');
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Calculating...';
+        btn.disabled = true;
+
+        try {
+            const res = await fetch(`/Emergency/GetNearestTeam?emergencyId=${emId}`);
+            const data = await res.json();
+
+            if (!data.success) { alert('Could not find teams.'); return; }
+
+            const panel = document.getElementById(`nearestResult_${emId}`);
+            panel.style.display = 'block';
+            panel.innerHTML = `
+                <div class="alert alert-success py-2 px-3 small border-success border mb-0">
+                    <div class="fw-bold text-success mb-1"><i class="fas fa-star me-1"></i> Nearest: ${data.teamName}</div>
+                    <div class="text-muted"><i class="fas fa-route me-1"></i> ${data.distanceKm} km away</div>
+                </div>
+                <div class="mt-1 small text-muted px-1">All teams by distance:</div>
+                <div class="list-group list-group-flush mt-1" style="font-size:0.78rem;">
+                    ${data.allTeams.map((t, i) =>
+                        `<div class="list-group-item list-group-item-action py-1 px-2 d-flex justify-content-between align-items-center
+                            ${i === 0 ? 'list-group-item-success' : ''}" style="cursor:pointer"
+                            onclick="highlightRoute(${emLat},${emLng},${t.latitude || t.Latitude},${t.longitude || t.Longitude},${t.teamId || t.TeamId})">
+                            <span>${i === 0 ? '⭐ ' : ''}${t.teamName || t.TeamName}</span>
+                            <span class="badge bg-secondary">${t.distKm} km</span>
+                        </div>`
+                    ).join('')}
+                </div>`;
+
+            // Auto-select nearest in dropdown
+            const sel = document.getElementById(`teamSelect_${emId}`);
+            if (sel) sel.value = data.teamId;
+
+            // Draw route line on map
+            highlightRoute(emLat, emLng, data.teamLat, data.teamLng, data.teamId);
+
+        } catch (e) {
+            alert('Error fetching nearest team.');
+        } finally {
+            btn.innerHTML = '<i class="fas fa-route me-1"></i> Find Nearest';
+            btn.disabled = false;
+        }
+    }
+
+    function highlightRoute(emLat, emLng, teamLat, teamLng, teamId) {
+        if (routeLine) routeLine.setMap(null);
+        routeLine = new google.maps.Polyline({
+            path: [{ lat: parseFloat(emLat), lng: parseFloat(emLng) }, { lat: parseFloat(teamLat), lng: parseFloat(teamLng) }],
+            geodesic: true,
+            strokeColor: '#dc3545', strokeOpacity: 0.9, strokeWeight: 3,
+            map: adminMap
+        });
+        // Bounce selected team marker
+        Object.values(teamMarkers).forEach(m => m.setAnimation(null));
+        if (teamMarkers[teamId]) teamMarkers[teamId].setAnimation(google.maps.Animation.BOUNCE);
+        setTimeout(() => { if (teamMarkers[teamId]) teamMarkers[teamId].setAnimation(null); }, 3000);
+        // Fit bounds
+        const bounds = new google.maps.LatLngBounds();
+        bounds.extend({ lat: parseFloat(emLat), lng: parseFloat(emLng) });
+        bounds.extend({ lat: parseFloat(teamLat), lng: parseFloat(teamLng) });
+        adminMap.fitBounds(bounds, 80);
+    }
+
+    // Weather for Admin
+    const weatherKey = '@weatherKey';
+    async function loadAdminWeather(lat, lon) {
+        if (!weatherKey || weatherKey === 'YOUR_OPENWEATHER_API_KEY') {
+            document.getElementById('wDesc').textContent = 'Add API key';
+            return;
+        }
+        try {
+            const r = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${weatherKey}`);
+            const d = await r.json();
+            document.getElementById('wTemp').textContent = Math.round(d.main.temp) + '°C';
+            document.getElementById('wDesc').textContent = d.weather[0].description;
+            document.getElementById('wCity').textContent = d.name;
+            const id = d.weather[0].id;
+            const iconEl = document.getElementById('wIcon');
+            iconEl.className = 'fas fa-lg ' + (id >= 800 ? (id === 800 ? 'fa-sun' : 'fa-cloud-sun') : id >= 700 ? 'fa-smog' : id >= 600 ? 'fa-snowflake' : id >= 500 ? 'fa-cloud-rain' : id >= 300 ? 'fa-cloud-drizzle' : 'fa-bolt');
+        } catch(e) { document.getElementById('wDesc').textContent = 'Weather unavailable'; }
+    }
+
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            pos => loadAdminWeather(pos.coords.latitude, pos.coords.longitude),
+            () => loadAdminWeather(33.7294, 73.0931)
+        );
+    } else {
+        loadAdminWeather(33.7294, 73.0931);
+    }
+</script>
+<script async defer
+    src="https://maps.googleapis.com/maps/api/js?key=@mapsKey&callback=initAdminMap">
+</script>
+}

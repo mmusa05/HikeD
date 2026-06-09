@@ -1,0 +1,188 @@
+@model HikeD.Models.Trail
+@{
+    ViewData["Title"] = Model.Name;
+    Layout = "_LayoutUser";
+    var primaryImage = Model.Images?.FirstOrDefault(i => i.IsPrimary) ?? Model.Images?.FirstOrDefault();
+    var otherImages = Model.Images?.Where(i => !i.IsPrimary).ToList();
+    var isAdmin = Context.Session.GetString("Role") == "Admin";
+    var mapsKey = ViewBag.GoogleMapsApiKey as string ?? "";
+    var hasCoords = Model.Latitude != 0 || Model.Longitude != 0;
+}
+
+<div class="mb-4">
+    <a href="/Trail" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left me-2"></i>Back to Trails</a>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-md-8" data-aos="fade-right">
+
+        <!-- Main Image -->
+        <div class="rounded-card p-0 overflow-hidden mb-4 position-relative">
+            <span class="difficulty-badge diff-@Model.Difficulty.ToLower()"
+                  style="top: 20px; left: 20px; font-size: 1rem; padding: 8px 15px;">@Model.Difficulty</span>
+            @if (primaryImage != null)
+            {
+                <img id="mainImage" src="@primaryImage.ImagePath" alt="@Model.Name"
+                     style="width: 100%; height: 400px; object-fit: cover;">
+            }
+            else
+            {
+                <div style="width:100%; height:400px; background:#2a2a2a;"
+                     class="d-flex align-items-center justify-content-center text-muted">
+                    <i class="fas fa-image fa-4x"></i>
+                </div>
+            }
+        </div>
+
+        <!-- Thumbnail Strip -->
+        @if (Model.Images != null && Model.Images.Count > 1)
+        {
+            <div class="d-flex gap-2 overflow-auto pb-2 mb-4">
+                @foreach (var img in Model.Images)
+                {
+                    <img src="@img.ImagePath"
+                         onclick="document.getElementById('mainImage').src='@img.ImagePath'"
+                         class="rounded @(img.IsPrimary ? "" : "opacity-75")"
+                         style="width:100px; height:70px; object-fit:cover; cursor:pointer; border: 2px solid @(img.IsPrimary ? "var(--color-green)" : "transparent");">
+                }
+            </div>
+        }
+
+        <!-- Info Card -->
+        <div class="rounded-card">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="mb-0">@Model.Name</h2>
+            </div>
+            <p class="text-muted"><i class="fas fa-map-marker-alt text-danger me-2"></i>@Model.Location</p>
+            <hr>
+            <h4 class="mt-4 mb-3">Description</h4>
+            <p>@Model.Description</p>
+        </div>
+    </div>
+
+    <div class="col-md-4" data-aos="fade-left">
+        <!-- Stats -->
+        <div class="rounded-card mb-4">
+            <h5 class="mb-4">Trail Statistics</h5>
+            <div class="row g-3">
+                <div class="col-6">
+                    <div class="d-flex align-items-center">
+                        <div class="bg-primary bg-opacity-10 p-2 rounded me-3 text-primary"><i class="fas fa-route"></i></div>
+                        <div>
+                            <small class="text-muted d-block">Distance</small>
+                            <span class="fw-bold">@Model.DistanceKm km</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="d-flex align-items-center">
+                        <div class="bg-warning bg-opacity-10 p-2 rounded me-3 text-warning"><i class="fas fa-clock"></i></div>
+                        <div>
+                            <small class="text-muted d-block">Est. Time</small>
+                            <span class="fw-bold">@Model.EstimatedTime</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="d-flex align-items-center">
+                        <div class="bg-success bg-opacity-10 p-2 rounded me-3 text-success"><i class="fas fa-mountain"></i></div>
+                        <div>
+                            <small class="text-muted d-block">Elevation Gain</small>
+                            <span class="fw-bold">@Model.ElevationGain m</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="d-flex align-items-center">
+                        <div class="bg-info bg-opacity-10 p-2 rounded me-3 text-info"><i class="fas fa-cloud-sun"></i></div>
+                        <div>
+                            <small class="text-muted d-block">Best Season</small>
+                            <span class="fw-bold">@Model.BestSeason</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <hr class="my-4">
+
+            <a href="/Trip/Create" class="btn btn-primary-custom w-100 py-3 fs-5 mb-2">
+                <i class="fas fa-calendar-plus me-2"></i> Plan a Trip Here
+            </a>
+            @if (isAdmin)
+            {
+                <a href="/Trail/Edit/@Model.TrailId" class="btn btn-outline-secondary w-100">
+                    <i class="fas fa-edit me-2"></i> Edit Trail (Admin)
+                </a>
+            }
+        </div>
+
+        <!-- Interactive Map -->
+        <div class="rounded-card p-0 overflow-hidden">
+            @if (hasCoords)
+            {
+                <div id="trailDetailsMap" style="width:100%; height:280px;"></div>
+                <div class="p-3 small text-muted border-top">
+                    <i class="fas fa-map-marker-alt text-danger me-1"></i>
+                    <span class="font-monospace">@Model.Latitude.ToString("F5"), @Model.Longitude.ToString("F5")</span>
+                    <a href="https://www.google.com/maps?q=@Model.Latitude,@Model.Longitude"
+                       target="_blank" class="btn btn-sm btn-outline-primary ms-2 py-0">
+                        <i class="fas fa-external-link-alt me-1"></i>Open in Google Maps
+                    </a>
+                </div>
+            }
+            else
+            {
+                <div style="height:150px;" class="d-flex align-items-center justify-content-center text-muted flex-column gap-2 p-3">
+                    <i class="fas fa-map fa-2x opacity-50"></i>
+                    <span class="small">No location coordinates set for this trail.</span>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+@if (hasCoords)
+{
+<script>
+    window.initTrailDetailsMap = function () {
+        const trailLat = @Model.Latitude;
+        const trailLng = @Model.Longitude;
+        const pos = { lat: trailLat, lng: trailLng };
+
+        const map = new google.maps.Map(document.getElementById('trailDetailsMap'), {
+            center: pos,
+            zoom: 13,
+            mapTypeId: 'terrain',
+            disableDefaultUI: false,
+            zoomControl: true,
+            streetViewControl: false,
+            mapTypeControl: false,
+            fullscreenControl: true
+        });
+
+        const marker = new google.maps.Marker({
+            position: pos,
+            map: map,
+            title: '@Model.Name',
+            animation: google.maps.Animation.DROP,
+            icon: { url: 'http://maps.google.com/mapfiles/ms/icons/red-dot.png' }
+        });
+
+        const infoWindow = new google.maps.InfoWindow({
+            content: `<div style="font-family:sans-serif; padding:4px;">
+                <strong>@Model.Name</strong><br>
+                <span style="color:#666; font-size:12px;">@Model.Location</span><br>
+                <span style="font-size:12px;">@Model.Difficulty &bull; @Model.DistanceKm km</span>
+            </div>`
+        });
+
+        marker.addListener('click', () => infoWindow.open(map, marker));
+        infoWindow.open(map, marker);
+    };
+</script>
+<script async defer
+    src="https://maps.googleapis.com/maps/api/js?key=@mapsKey&callback=initTrailDetailsMap">
+</script>
+}
+}

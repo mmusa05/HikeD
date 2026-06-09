@@ -1,0 +1,91 @@
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Register - HikeD</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/aos@2.3.1/dist/aos.css">
+    <style>
+        body { font-family: 'Inter', sans-serif; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+        body::before { content: ''; position: fixed; inset: 0; background-image: url('https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1920&q=80'); background-size: cover; background-position: center; filter: blur(6px); opacity: 0.45; z-index: -1; }
+        .auth-card { max-width: 500px; width: 100%; background: rgba(255,255,255,0.92); backdrop-filter: blur(12px); border-radius: 24px; padding: 2.5rem; box-shadow: 0 25px 60px rgba(0,0,0,0.3); }
+    </style>
+</head>
+<body>
+    <div class="container d-flex align-items-center justify-content-center" style="min-height:100vh;">
+        <div class="auth-card" data-aos="zoom-in">
+            <div class="text-center mb-4">
+                <i class="fas fa-hiking fa-3x text-success"></i>
+                <h2 class="mt-3 fw-bold">Join the Adventure</h2>
+                <p class="text-muted">Create your HikeD account</p>
+            </div>
+
+            @if (ViewBag.Error != null)
+            {
+                <div class="alert alert-danger">@ViewBag.Error</div>
+            }
+
+            <form method="post" action="/Auth/Register" x-data="{ step: 1 }">
+                @Html.AntiForgeryToken()
+                <!-- Step 1 -->
+                <div x-show="step === 1">
+                    <div class="form-floating mb-3">
+                        <input type="text" class="form-control" id="fullName" name="fullName" placeholder="Full Name" required>
+                        <label for="fullName">Full Name</label>
+                    </div>
+                    <div class="form-floating mb-3">
+                        <input type="email" class="form-control" id="email" name="email" placeholder="name@example.com" required>
+                        <label for="email">Email address</label>
+                    </div>
+                    <div class="form-floating mb-4">
+                        <input type="password" class="form-control" id="password" name="password" placeholder="Password" required>
+                        <label for="password">Password</label>
+                    </div>
+                    <button class="btn btn-success w-100 mb-3 py-2" type="button" @@click="step = 2">
+                        Next Step <i class="fas fa-arrow-right ms-2"></i>
+                    </button>
+                </div>
+
+                <!-- Step 2 -->
+                <div x-show="step === 2">
+                    <div class="form-floating mb-3">
+                        <select class="form-select" id="experience" name="experienceLevel">
+                            <option value="Beginner">Beginner</option>
+                            <option value="Intermediate">Intermediate</option>
+                            <option value="Expert">Expert</option>
+                        </select>
+                        <label for="experience">Experience Level</label>
+                    </div>
+                    <div class="form-floating mb-4">
+                        <input type="text" class="form-control" id="emergencyContact" name="emergencyContact" placeholder="Emergency Contact Phone">
+                        <label for="emergencyContact">Emergency Contact Phone</label>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-outline-secondary w-50 py-2" type="button" @@click="step = 1">
+                            <i class="fas fa-arrow-left me-2"></i> Back
+                        </button>
+                        <button class="btn btn-success w-50 py-2" type="submit">
+                            <i class="fas fa-check me-2"></i> Sign Up
+                        </button>
+                    </div>
+                </div>
+
+                <p class="text-muted text-center mt-3 mb-0">
+                    Already have an account?
+                    <a href="/Auth/Login" class="text-decoration-none fw-bold text-success">Sign in</a>
+                </p>
+            </form>
+        </div>
+    </div>
+
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.0/dist/cdn.min.js"></script>
+    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+    <script>AOS.init();</script>
+</body>
+</html>

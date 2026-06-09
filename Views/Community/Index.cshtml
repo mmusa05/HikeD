@@ -1,0 +1,94 @@
+@model IEnumerable<HikeD.Models.CommunityPost>
+@{
+    ViewData["Title"] = "Community";
+    var posts = Model?.ToList() ?? new List<HikeD.Models.CommunityPost>();
+    var userNames = ViewBag.UserNames as Dictionary<int, string> ?? new Dictionary<int, string>();
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3" data-aos="fade-down">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="fas fa-users text-success me-2"></i>Hiker Community</h2>
+        <p class="text-muted mb-0">Share your adventures, tips and trail stories.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/Community/MyPosts" class="btn btn-outline-secondary"><i class="fas fa-user me-2"></i>My Posts</a>
+        <a href="/Community/CreatePost" class="btn btn-primary-custom"><i class="fas fa-plus me-2"></i>New Post</a>
+    </div>
+</div>
+
+<!-- Category filter tabs -->
+<div class="d-flex gap-2 mb-4 flex-wrap" data-aos="fade-up">
+    <button class="btn btn-success btn-sm rounded-pill px-4" onclick="filterTag('')">All</button>
+    <button class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="filterTag('Trail Reports')">Trail Reports</button>
+    <button class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="filterTag('Gear Tips')">Gear Tips</button>
+    <button class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="filterTag('Safety')">Safety</button>
+    <button class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="filterTag('Photography')">Photography</button>
+    <button class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="filterTag('Beginners')">Beginners</button>
+</div>
+
+<!-- Social Feed -->
+<div class="community-feed mx-auto" style="max-width: 680px;" id="communityFeed">
+
+    @if (!posts.Any())
+    {
+        <div class="text-center py-5">
+            <i class="fas fa-pen-nib fa-3x text-muted mb-3"></i>
+            <h5 class="text-muted">No posts yet. Be the first!</h5>
+            <a href="/Community/CreatePost" class="btn btn-primary-custom mt-3">Write a Post</a>
+        </div>
+    }
+    else
+    {
+        @foreach (var post in posts)
+        {
+            <div class="feed-post rounded-card mb-4" data-tag="@(post.Category ?? "")" data-aos="fade-up">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    @{ var postAuthorName = userNames.ContainsKey(post.UserId) ? userNames[post.UserId] : "Hiker"; }
+                    <img src="https://ui-avatars.com/api/?name=@Uri.EscapeDataString(postAuthorName)&background=4A7C59&color=fff&size=42"
+                         class="rounded-circle" style="width:42px;height:42px;">
+                    <div class="flex-grow-1">
+                        <div class="fw-semibold" style="font-size:0.95rem;">@postAuthorName</div>
+                        <div class="text-muted" style="font-size:0.78rem;">
+                            <i class="fas fa-clock me-1"></i>@post.CreatedAt.ToString("MMM dd, yyyy")
+                            @if (!string.IsNullOrEmpty(post.Category))
+                            {
+                                <span>&nbsp;·&nbsp; <span class="badge bg-success">@post.Category</span></span>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <p class="mb-2 fw-bold" style="font-size:0.95rem; line-height:1.6;">@post.Title</p>
+                    <div class="text-muted" style="font-size:0.92rem; line-height:1.6;">
+                        @(post.Content?.Length > 200 ? post.Content.Substring(0, 200) + "..." : post.Content)
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center gap-3 pt-3 mt-3 border-top">
+                    <a href="/Community/PostDetails/@post.PostId" class="btn btn-sm btn-outline-success rounded-pill px-3">
+                        <i class="fas fa-book-open me-1"></i> Read More
+                    </a>
+                    <form method="post" action="/Community/ToggleLike" style="margin:0;">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="postId" value="@post.PostId" />
+                        <button type="submit" class="feed-action-btn btn btn-sm btn-link text-muted p-0">
+                            <i class="far fa-heart me-1"></i> Like
+                        </button>
+                    </form>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@section Scripts {
+<script>
+    function filterTag(tag) {
+        document.querySelectorAll('.feed-post').forEach(el => {
+            const postTag = el.getAttribute('data-tag') || '';
+            el.style.display = (!tag || postTag === tag) ? '' : 'none';
+        });
+    }
+</script>
+}

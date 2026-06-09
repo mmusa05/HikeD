@@ -1,0 +1,230 @@
+@model IEnumerable<HikeD.Models.HazardReport>
+@{
+    ViewData["Title"] = "Hazard Reports";
+    var userReports = Model?.ToList() ?? new List<HikeD.Models.HazardReport>();
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4" data-aos="fade-down">
+    <div>
+        <h2>Trail Hazards</h2>
+        <p class="text-muted">Official and community reported hazards.</p>
+    </div>
+    <a href="/Hazard/Create" class="btn btn-warning text-dark fw-bold">
+        <i class="fas fa-exclamation-circle me-2"></i> Report Hazard
+    </a>
+</div>
+
+<ul class="nav nav-tabs mb-4" id="hazardTabs" role="tablist" data-aos="fade-up">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active d-flex align-items-center gap-2" id="official-tab"
+                data-bs-toggle="tab" data-bs-target="#official" type="button">
+            <i class="fas fa-shield-alt text-primary"></i> Official Hazards
+            <span class="badge bg-primary ms-1">Gemini AI</span>
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link d-flex align-items-center gap-2" id="user-tab"
+                data-bs-toggle="tab" data-bs-target="#userReports" type="button">
+            <i class="fas fa-users text-warning"></i> User Reports
+            <span class="badge bg-warning text-dark ms-1">@userReports.Count</span>
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content" id="hazardTabContent">
+
+    <!-- Tab 1: Official Hazards — Gemini AI powered -->
+    <div class="tab-pane fade show active" id="official" role="tabpanel" data-aos="fade-up">
+
+        <!-- Gemini branding banner -->
+        <div class="rounded p-3 mb-4 d-flex align-items-center gap-3"
+             style="background: linear-gradient(135deg, rgba(66,133,244,0.1), rgba(52,168,83,0.1)); border: 1px solid rgba(66,133,244,0.3);">
+            <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+                 style="width:48px;height:48px;background:linear-gradient(135deg,#4285F4,#34A853);">
+                <i class="fas fa-robot text-white"></i>
+            </div>
+            <div>
+                <div class="fw-bold">Gemini AI Hazard Analysis <span class="badge bg-success ms-1">Live</span></div>
+                <small class="text-muted">Gemini searches the web in real time for trail closures, weather alerts, and reported hazards on your trails.</small>
+            </div>
+            <button id="refreshAIBtn" class="btn btn-sm btn-outline-primary ms-auto" onclick="loadAIHazards(true)">
+                <i class="fas fa-sync-alt me-1"></i> Refresh
+            </button>
+        </div>
+
+        <!-- Loading state -->
+        <div id="ai-loading" class="text-center py-5">
+            <div class="spinner-border text-primary mb-3" role="status"></div>
+            <p class="text-muted">Gemini is scanning the web for trail hazards...</p>
+        </div>
+
+        <!-- Error state -->
+        <div id="ai-error" class="alert alert-danger d-none" role="alert">
+            <i class="fas fa-exclamation-triangle me-2"></i>
+            <span id="ai-error-msg">Could not fetch AI hazards.</span>
+        </div>
+
+        <!-- Results -->
+        <div id="ai-results" class="row g-4 d-none"></div>
+
+        <!-- Empty state -->
+        <div id="ai-empty" class="text-center py-5 d-none">
+            <i class="fas fa-check-circle fa-3x text-success mb-3"></i>
+            <h5 class="text-muted">No active hazards found for your trails.</h5>
+            <small class="text-muted">Gemini found no reported closures, alerts, or warnings at this time.</small>
+        </div>
+    </div>
+
+    <!-- Tab 2: User Reports from DB -->
+    <div class="tab-pane fade" id="userReports" role="tabpanel" data-aos="fade-up">
+        @if (!userReports.Any())
+        {
+            <div class="text-center py-5">
+                <i class="fas fa-check-circle fa-3x text-success mb-3"></i>
+                <h5 class="text-muted">No active hazard reports.</h5>
+                <a href="/Hazard/Create" class="btn btn-warning text-dark fw-bold mt-3">
+                    <i class="fas fa-plus me-2"></i>Report a Hazard
+                </a>
+            </div>
+        }
+        else
+        {
+            <div class="row g-4">
+                @foreach (var h in userReports)
+                {
+                    var borderColor = h.Severity == "High" ? "danger" : h.Severity == "Medium" ? "warning" : "info";
+                    var badgeSeverityClass = h.Severity == "High" ? "bg-danger" : h.Severity == "Medium" ? "bg-warning text-dark" : "bg-info text-dark";
+                    var badgeStatusClass = h.Status == "Active" ? "bg-success" : h.Status == "Pending" ? "bg-warning text-dark" : "bg-secondary";
+                    <div class="col-md-6">
+                        <div class="rounded-card border-start border-@borderColor border-4">
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge @badgeSeverityClass">@h.Severity Severity</span>
+                                    <span class="badge @badgeStatusClass">@h.Status</span>
+                                </div>
+                                <small class="text-muted">@h.HazardType</small>
+                            </div>
+                            <h5 class="fw-bold">@h.Description?.Split('.')[0]</h5>
+                            <p class="text-muted small mb-1">
+                                <i class="fas fa-map-marker-alt me-2 text-primary"></i>
+                                @(h.Trail?.Name ?? "Unknown Trail")
+                            </p>
+                            @if (h.User != null)
+                            {
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <img src="https://ui-avatars.com/api/?name=@h.User.FullName.Replace(" ", "+")&background=4A7C59&color=fff&size=24"
+                                         class="rounded-circle">
+                                    <small class="text-muted">Reported by @h.User.FullName</small>
+                                </div>
+                            }
+                            @if (!string.IsNullOrEmpty(h.Description))
+                            {
+                                <p>@h.Description</p>
+                            }
+                        </div>
+                    </div>
+                }
+                <div class="col-12 text-center">
+                    <a href="/Hazard/Create" class="btn btn-warning text-dark fw-bold px-5">
+                        <i class="fas fa-plus me-2"></i>Report a Hazard You Spotted
+                    </a>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+<script>
+    let aiLoaded = false;
+
+    function getSeverityClasses(severity) {
+        if (severity === 'High') return { border: 'danger', badge: 'bg-danger', icon: 'fa-fire text-danger' };
+        if (severity === 'Medium') return { border: 'warning', badge: 'bg-warning text-dark', icon: 'fa-exclamation-triangle text-warning' };
+        return { border: 'info', badge: 'bg-info text-dark', icon: 'fa-info-circle text-info' };
+    }
+
+    async function loadAIHazards(force = false) {
+        if (aiLoaded && !force) return;
+        aiLoaded = true;
+
+        const loading = document.getElementById('ai-loading');
+        const error = document.getElementById('ai-error');
+        const results = document.getElementById('ai-results');
+        const empty = document.getElementById('ai-empty');
+        const refreshBtn = document.getElementById('refreshAIBtn');
+
+        // Reset state
+        loading.classList.remove('d-none');
+        error.classList.add('d-none');
+        results.classList.add('d-none');
+        results.innerHTML = '';
+        empty.classList.add('d-none');
+        refreshBtn.disabled = true;
+        refreshBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Loading...';
+
+        try {
+            const response = await fetch('/Hazard/GetAIHazards');
+            loading.classList.add('d-none');
+
+            if (!response.ok) {
+                const err = await response.json().catch(() => ({ error: 'Unknown error' }));
+                throw new Error(err.error || `HTTP ${response.status}`);
+            }
+
+            const hazards = await response.json();
+
+            if (!Array.isArray(hazards) || hazards.length === 0) {
+                empty.classList.remove('d-none');
+            } else {
+                hazards.forEach(h => {
+                    const cls = getSeverityClasses(h.severity);
+                    const col = document.createElement('div');
+                    col.className = 'col-md-6';
+                    col.innerHTML = `
+                        <div class="rounded-card border-start border-${cls.border} border-4 h-100">
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="badge ${cls.badge}">
+                                        <i class="fas ${cls.icon.split(' ')[0]} me-1"></i>${h.severity} Severity
+                                    </span>
+                                    <span class="badge bg-secondary">${escapeHtml(h.dateReported ?? 'Recent')}</span>
+                                </div>
+                                <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+                                     style="width:28px;height:28px;background:linear-gradient(135deg,#4285F4,#34A853);" title="Gemini AI">
+                                    <i class="fas fa-robot text-white" style="font-size:11px;"></i>
+                                </div>
+                            </div>
+                            <h5 class="fw-bold mb-1">${escapeHtml(h.hazardName ?? 'Hazard Alert')}</h5>
+                            <p class="text-muted small mb-2">
+                                <i class="fas fa-map-marker-alt me-1 text-primary"></i>
+                                <strong>${escapeHtml(h.trailName ?? 'Unknown Trail')}</strong>
+                                ${h.location ? `&nbsp;&mdash;&nbsp;${escapeHtml(h.location)}` : ''}
+                            </p>
+                            <p class="mb-2">${escapeHtml(h.description ?? '')}</p>
+                            ${h.source ? `<small class="text-muted"><i class="fas fa-link me-1"></i>Source: ${escapeHtml(h.source)}</small>` : ''}
+                        </div>`;
+                    results.appendChild(col);
+                });
+                results.classList.remove('d-none');
+            }
+        } catch (err) {
+            loading.classList.add('d-none');
+            document.getElementById('ai-error-msg').textContent = 'Failed to load AI hazards: ' + err.message;
+            error.classList.remove('d-none');
+        } finally {
+            refreshBtn.disabled = false;
+            refreshBtn.innerHTML = '<i class="fas fa-sync-alt me-1"></i> Refresh';
+        }
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // Trigger load when Official Hazards tab is shown
+    document.getElementById('official-tab').addEventListener('shown.bs.tab', () => loadAIHazards());
+
+    // Auto-load since Official tab is active by default on page load
+    document.addEventListener('DOMContentLoaded', () => loadAIHazards());
+</script>

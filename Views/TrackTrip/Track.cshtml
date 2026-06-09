@@ -1,0 +1,420 @@
+@model HikeD.Models.Trip
+@{
+    ViewData["Title"] = "Tracking — " + Model.Trail?.Name;
+    var existing = ViewBag.ExistingTracking as HikeD.Models.TripTracking;
+}
+
+<div class="mb-4" data-aos="fade-down">
+    <a href="/TrackTrip" class="btn btn-sm btn-outline-secondary mb-2">
+        <i class="fas fa-arrow-left me-1"></i> Back
+    </a>
+    <h2><i class="fas fa-running text-success me-2"></i>@Model.Trail?.Name</h2>
+    <p class="text-muted mb-0">
+        <i class="fas fa-map-marker-alt me-1"></i>@Model.Trail?.Location
+        &nbsp;•&nbsp;
+        <i class="fas fa-ruler-horizontal me-1"></i>@Model.Trail?.DistanceKm km
+        &nbsp;•&nbsp;
+        <i class="fas fa-signal me-1"></i>@Model.Trail?.Difficulty
+    </p>
+</div>
+
+<div id="app" x-data="trackingApp()" x-init="init()">
+
+    <!-- ═══════════ PRE-START PANEL ═══════════ -->
+    <div x-show="phase === 'pre'" x-transition data-aos="fade-up">
+        <div class="row g-4">
+            <div class="col-md-6">
+                <div class="rounded-card">
+                    <h5 class="fw-bold mb-4"><i class="fas fa-shield-alt text-success me-2"></i>Set Safe Time Limit</h5>
+                    <p class="text-muted small mb-3">
+                        If you don't end your trip within this time, the system will automatically send an emergency alert to admin with your location.
+                    </p>
+
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">Time limit (hours)</label>
+                        <div class="d-flex align-items-center gap-3">
+                            <input type="range" class="form-range flex-grow-1" min="1" max="12" step="1"
+                                   x-model="safeHours" id="safeRange">
+                            <span class="badge bg-success fs-6 px-3 py-2" style="min-width:60px" x-text="safeHours + 'h'"></span>
+                        </div>
+                        <div class="d-flex justify-content-between mt-1">
+                            <small class="text-muted">1h</small>
+                            <small class="text-muted">12h</small>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-info border-0 small py-2 px-3 mb-4">
+                        <i class="fas fa-info-circle me-2"></i>
+                        You'll get a prompt <strong>10 minutes before</strong> the limit to extend by 30 mins.
+                    </div>
+
+                    <button class="btn btn-success w-100 py-3 fw-bold fs-5" @@click="startTracking()">
+                        <i class="fas fa-play-circle me-2"></i> Start Tracking
+                    </button>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="rounded-card h-100 d-flex flex-column justify-content-center align-items-center gap-3 text-center" style="opacity:0.6;">
+                    <i class="fas fa-map-pin fa-3x text-muted"></i>
+                    <p class="text-muted mb-0">Your live stats will appear here<br>once you start tracking.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════ ACTIVE TRACKING PANEL ═══════════ -->
+    <div x-show="phase === 'active'" x-transition style="display:none;">
+
+        <!-- Warning banner (10 min before limit) -->
+        <div x-show="showExtendBanner" x-transition
+             class="alert alert-warning border-warning d-flex justify-content-between align-items-center mb-4 fw-semibold shadow"
+             style="border-left: 4px solid #f59e0b;">
+            <span>
+                <i class="fas fa-exclamation-triangle me-2"></i>
+                Emergency alert sends in <strong x-text="extendCountdown"></strong>. Extend your time limit?
+            </span>
+            <button class="btn btn-warning btn-sm ms-3" @@click="extendLimit()">
+                <i class="fas fa-plus-circle me-1"></i> +30 min
+            </button>
+        </div>
+
+        <!-- Stats Grid -->
+        <div class="row g-4 mb-4">
+            <!-- Elapsed Time -->
+            <div class="col-6 col-md-3" data-aos="fade-up">
+                <div class="rounded-card text-center py-4">
+                    <i class="fas fa-stopwatch fa-2x text-success mb-2"></i>
+                    <div class="fs-2 fw-bold font-monospace" x-text="formatTime(elapsed)"></div>
+                    <div class="text-muted small">Elapsed Time</div>
+                </div>
+            </div>
+
+            <!-- Distance -->
+            <div class="col-6 col-md-3" data-aos="fade-up" data-aos-delay="50">
+                <div class="rounded-card text-center py-4">
+                    <i class="fas fa-ruler-horizontal fa-2x text-info mb-2"></i>
+                    <div class="fs-2 fw-bold" x-text="distance.toFixed(2)"></div>
+                    <div class="text-muted small">km covered</div>
+                </div>
+            </div>
+
+            <!-- Pace -->
+            <div class="col-6 col-md-3" data-aos="fade-up" data-aos-delay="100">
+                <div class="rounded-card text-center py-4">
+                    <i class="fas fa-tachometer-alt fa-2x text-warning mb-2"></i>
+                    <div class="fs-2 fw-bold" x-text="paceStr"></div>
+                    <div class="text-muted small">min / km</div>
+                </div>
+            </div>
+
+            <!-- Time Remaining — circular ring -->
+            <div class="col-6 col-md-3" data-aos="fade-up" data-aos-delay="150">
+                <div class="rounded-card text-center py-3"
+                     :class="timeLeft < 600 && timeLeft > 0 ? 'border border-warning' : ''">
+                    <div style="position:relative; display:inline-block; width:90px; height:90px;">
+                        <svg width="90" height="90" viewBox="0 0 90 90" style="transform:rotate(-90deg)">
+                            <!-- Track -->
+                            <circle cx="45" cy="45" r="38" fill="none" stroke="rgba(128,128,128,0.2)" stroke-width="7"/>
+                            <!-- Progress arc — dasharray 238.76 = 2πr -->
+                            <circle cx="45" cy="45" r="38" fill="none"
+                                    :stroke="timeLeft < 600 && timeLeft > 0 ? '#f59e0b' : '#dc3545'"
+                                    stroke-width="7"
+                                    stroke-linecap="round"
+                                    stroke-dasharray="238.76"
+                                    :stroke-dashoffset="238.76 - (238.76 * Math.min(1, timeLeft / (safeHours * 3600)))"
+                                    style="transition: stroke-dashoffset 1s linear, stroke 0.3s;"/>
+                        </svg>
+                        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+                            <div class="fw-bold font-monospace"
+                                 :class="timeLeft < 600 && timeLeft > 0 ? 'text-warning' : 'text-danger'"
+                                 style="font-size:0.78rem;line-height:1.1"
+                                 x-text="timeLeft > 0 ? formatTime(timeLeft) : '00:00'"></div>
+                        </div>
+                    </div>
+                    <div class="text-muted small mt-1">Time remaining</div>
+                    <div class="text-muted" style="font-size:0.7rem"
+                         x-text="Math.round(Math.min(100, (timeLeft / (safeHours * 3600)) * 100)) + '% left'"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Progress bar -->
+        <div class="rounded-card mb-4" data-aos="fade-up">
+            <div class="d-flex justify-content-between mb-2">
+                <span class="small fw-semibold">Trail Progress</span>
+                <span class="small text-muted" x-text="distance.toFixed(2) + ' / @Model.Trail?.DistanceKm km'"></span>
+            </div>
+            <div class="progress" style="height: 10px; border-radius: 5px;">
+                <div class="progress-bar bg-success"
+                     :style="'width: ' + Math.min(100, (distance / @Model.Trail?.DistanceKm) * 100).toFixed(1) + '%'"
+                     style="transition: width 1s;"></div>
+            </div>
+        </div>
+
+        <!-- End Trip button -->
+        <div class="text-center" data-aos="fade-up">
+            <button class="btn btn-danger px-5 py-3 fw-bold fs-5" @@click="endTracking()">
+                <i class="fas fa-stop-circle me-2"></i> End Trip
+            </button>
+            <p class="text-muted small mt-2">
+                Location updates every 10 seconds.
+            </p>
+        </div>
+    </div>
+
+    <!-- ═══════════ COMPLETED PANEL ═══════════ -->
+    <div x-show="phase === 'done'" x-transition style="display:none;" data-aos="fade-up">
+        <div class="rounded-card text-center py-5">
+            <i class="fas fa-check-circle fa-4x text-success mb-3"></i>
+            <h3 class="fw-bold mb-2">Trip Completed!</h3>
+            <p class="text-muted mb-4">Great job! Here's your summary.</p>
+
+            <div class="row g-3 justify-content-center mb-4">
+                <div class="col-6 col-md-3">
+                    <div class="p-3 rounded bg-success bg-opacity-10">
+                        <div class="fw-bold fs-4 text-success" x-text="formatTime(elapsed)"></div>
+                        <div class="small text-muted">Total Time</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-3 rounded bg-info bg-opacity-10">
+                        <div class="fw-bold fs-4 text-info" x-text="distance.toFixed(2) + ' km'"></div>
+                        <div class="small text-muted">Distance</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-3 rounded bg-warning bg-opacity-10">
+                        <div class="fw-bold fs-4 text-warning" x-text="paceStr"></div>
+                        <div class="small text-muted">Avg Pace</div>
+                    </div>
+                </div>
+            </div>
+
+            <a href="/TrackTrip" class="btn btn-primary-custom px-4">
+                <i class="fas fa-arrow-left me-2"></i> Back to Trips
+            </a>
+        </div>
+    </div>
+
+</div>
+
+@section Scripts {
+<script>
+function trackingApp() {
+    return {
+        phase: 'pre',           // 'pre' | 'active' | 'done'
+        safeHours: 3,
+        trackingId: null,
+        startedAt: null,
+        elapsed: 0,             // seconds elapsed
+        timeLeft: 0,            // seconds left before alert
+        distance: 0,            // km
+        paceStr: '--:--',
+        showExtendBanner: false,
+        extendCountdown: '10:00',
+        warningSent: false,
+        emergencySent: false,
+
+        _ticker: null,
+        _locationWatch: null,
+        _prevCoords: null,
+        _updateInterval: null,
+
+        init() {
+            // If there's an existing active session, restore it
+            @if (existing != null)
+            {
+                <text>
+                this.trackingId = @existing.TrackingId;
+                this.startedAt = new Date('@existing.StartedAt?.ToString("O")');
+                this.distance   = @existing.DistanceKm;
+                this.phase = 'active';
+                const safeSecs = @existing.SafeTimeLimitMinutes * 60;
+                const elapsedNow = Math.floor((Date.now() - this.startedAt.getTime()) / 1000);
+                this.elapsed = elapsedNow;
+                this.timeLeft = Math.max(0, safeSecs - elapsedNow);
+                this.$nextTick(() => this._startTickers(safeSecs));
+                </text>
+            }
+        },
+
+        // ── Start ──────────────────────────────────────────────
+        async startTracking() {
+            const pos = await this._getPosition().catch(() => ({ coords: { latitude: 0, longitude: 0 } }));
+
+            const res = await fetch('/TrackTrip/Start', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    tripId: @Model.TripId,
+                    safeTimeLimitMinutes: this.safeHours * 60,
+                    latitude: pos.coords.latitude,
+                    longitude: pos.coords.longitude
+                })
+            });
+            const data = await res.json();
+            this.trackingId = data.trackingId;
+            this.startedAt  = new Date();
+            this.elapsed    = 0;
+            this.timeLeft   = this.safeHours * 60 * 60;
+            this.phase      = 'active';
+            this._startTickers(this.safeHours * 60 * 60);
+        },
+
+        // ── Tickers ────────────────────────────────────────────
+        _startTickers(safeSecs) {
+            // Main 1-second ticker
+                        if (this._ticker) clearInterval(this._ticker);
+            if (this._updateInterval) clearInterval(this._updateInterval);
+            this._ticker = setInterval(() => {
+                this.elapsed++;
+                this.timeLeft = Math.max(0, safeSecs - this.elapsed);
+
+                // 10-minute warning
+                if (!this.warningSent && this.timeLeft <= 600 && this.timeLeft > 0) {
+                    this.warningSent = true;
+                    this.showExtendBanner = true;
+                    this._tickExtendCountdown();
+                }
+
+                // Auto-emergency
+                if (!this.emergencySent && this.timeLeft === 0) {
+                    this.emergencySent = true;
+                    this.showExtendBanner = false;
+                    this._sendEmergency();
+                }
+            }, 1000);
+
+            // Location + update every 10 seconds
+            this._updateInterval = setInterval(() => this._pushUpdate(), 10000);
+            this._watchLocation();
+        },
+
+        _tickExtendCountdown() {
+            let secs = this.timeLeft;
+            const iv = setInterval(() => {
+                secs--;
+                if (secs <= 0 || !this.showExtendBanner) { clearInterval(iv); return; }
+                const m = String(Math.floor(secs / 60)).padStart(2, '0');
+                const s = String(secs % 60).padStart(2, '0');
+                this.extendCountdown = m + ':' + s;
+            }, 1000);
+        },
+
+        // ── Location ───────────────────────────────────────────
+        _getPosition() {
+            return new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { timeout: 8000 }));
+        },
+
+        _watchLocation() {
+            if (!navigator.geolocation) return;
+            this._locationWatch = navigator.geolocation.watchPosition(pos => {
+                if (this._prevCoords) {
+                    const d = this._haversine(
+                        this._prevCoords.latitude, this._prevCoords.longitude,
+                        pos.coords.latitude, pos.coords.longitude
+                    );
+                    this.distance += d;
+                    // Pace: minutes per km
+                    if (this.distance > 0.05) {
+                        const mins = this.elapsed / 60;
+                        const raw  = mins / this.distance;
+                        const pm = Math.floor(raw);
+                        const ps = Math.round((raw - pm) * 60);
+                        this.paceStr = String(pm).padStart(2,'0') + ':' + String(ps).padStart(2,'0');
+                    }
+                }
+                this._prevCoords = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+            }, null, { enableHighAccuracy: true, maximumAge: 5000 });
+        },
+
+        // ── Push update to server ──────────────────────────────
+        async _pushUpdate() {
+            if (!this.trackingId || !this._prevCoords) return;
+            const pace = this.distance > 0.05
+                ? (this.elapsed / 60) / this.distance
+                : null;
+            await fetch('/TrackTrip/Update', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    trackingId: this.trackingId,
+                    latitude: this._prevCoords.latitude,
+                    longitude: this._prevCoords.longitude,
+                    distanceKm: this.distance,
+                    paceMinPerKm: pace
+                })
+            });
+        },
+
+        // ── Extend ─────────────────────────────────────────────
+        async extendLimit() {
+            const res = await fetch('/TrackTrip/Extend', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ trackingId: this.trackingId })
+            });
+            const data = await res.json();
+            // Recalculate timeLeft with new limit
+            this.timeLeft = Math.max(0, data.newLimitMinutes * 60 - this.elapsed);
+            this.showExtendBanner = false;
+            this.warningSent = false;   // allow re-warning near the new limit
+            Swal.fire({ title: 'Time extended!', text: 'Your safe time limit has been extended by 30 minutes.', icon: 'success', timer: 2000, showConfirmButton: false, confirmButtonColor: '#4A7C59' });
+        },
+
+        // ── End ────────────────────────────────────────────────
+        async endTracking() {
+            clearInterval(this._ticker);
+            clearInterval(this._updateInterval);
+            if (this._locationWatch) navigator.geolocation.clearWatch(this._locationWatch);
+
+            await fetch('/TrackTrip/End', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ trackingId: this.trackingId })
+            });
+
+            this.phase = 'done';
+        },
+
+        // ── Auto Emergency ─────────────────────────────────────
+        async _sendEmergency() {
+            await fetch('/TrackTrip/TriggerEmergency', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ trackingId: this.trackingId })
+            });
+
+            Swal.fire({
+                title: '🚨 Emergency Alert Sent',
+                html: 'You exceeded your safe time limit.<br>An emergency alert has been automatically sent to admin with your last known location.',
+                icon: 'error',
+                confirmButtonColor: '#dc3545',
+                confirmButtonText: 'I understand'
+            });
+        },
+
+        // ── Helpers ────────────────────────────────────────────
+        formatTime(secs) {
+            const h = Math.floor(secs / 3600);
+            const m = Math.floor((secs % 3600) / 60);
+            const s = secs % 60;
+            if (h > 0)
+                return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+            return String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+        },
+
+        _haversine(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2)**2 +
+                      Math.cos(lat1 * Math.PI/180) * Math.cos(lat2 * Math.PI/180) *
+                      Math.sin(dLon/2)**2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        }
+    };
+}
+</script>
+}

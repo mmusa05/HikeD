@@ -1,0 +1,152 @@
+@{
+    ViewData["Title"] = "Report Hazard";
+    var trails = ViewBag.Trails as IEnumerable<HikeD.Models.Trail> ?? new List<HikeD.Models.Trail>();
+    var mapsKey = ViewBag.GoogleMapsApiKey as string ?? "";
+}
+
+<div class="mb-4">
+    <h2>Report a Trail Hazard</h2>
+    <p class="text-muted">Help keep the community safe by reporting issues. Click the map to pin your hazard location.</p>
+</div>
+
+<div class="row g-4">
+    <div class="col-md-6" data-aos="fade-right">
+        <div class="rounded-card">
+            <form method="post" action="/Hazard/Create" id="hazardForm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="latitude" id="latInput" value="0" />
+                <input type="hidden" name="longitude" id="lngInput" value="0" />
+
+                <div class="form-floating mb-3">
+                    <select class="form-select" id="trailId" name="trailId" required>
+                        <option value="">Choose a trail...</option>
+                        @foreach (var trail in trails)
+                        {
+                            <option value="@trail.TrailId">@trail.Name</option>
+                        }
+                    </select>
+                    <label for="trailId">Which Trail?</label>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <select class="form-select" id="hazardType" name="hazardType" required>
+                                <option value="Fallen Tree/Debris">Fallen Tree/Debris</option>
+                                <option value="Flooding/Mud">Flooding/Mud</option>
+                                <option value="Wildlife Danger">Wildlife Danger</option>
+                                <option value="Damaged Infrastructure">Damaged Infrastructure</option>
+                                <option value="Other">Other</option>
+                            </select>
+                            <label for="hazardType">Hazard Type</label>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <select class="form-select" id="severity" name="severity" required>
+                                <option value="Low">Low (Caution needed)</option>
+                                <option value="Medium">Medium (Difficult to pass)</option>
+                                <option value="High">High (Impassable/Dangerous)</option>
+                            </select>
+                            <label for="severity">Severity</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-floating mb-4">
+                    <textarea class="form-control" id="description" name="description" style="height: 100px" placeholder="Details" required></textarea>
+                    <label for="description">Detailed Description</label>
+                </div>
+
+                <div id="coordsPreview" class="alert alert-info py-2 px-3 small mb-3 d-none">
+                    <i class="fas fa-crosshairs me-1"></i>
+                    Location pinned: <span id="coordsText" class="font-monospace fw-bold"></span>
+                    <button type="button" class="btn btn-sm btn-outline-primary ms-2" onclick="useMyLocation()">
+                        <i class="fas fa-crosshairs me-1"></i> Use GPS
+                    </button>
+                </div>
+
+                <div id="noPinWarning" class="alert alert-warning py-2 px-3 small mb-3">
+                    <i class="fas fa-map-pin me-1"></i> Click anywhere on the map to drop a hazard pin, or use GPS.
+                </div>
+
+                <button type="submit" class="btn btn-warning w-100 fw-bold py-2" onclick="return validateHazard()">
+                    <i class="fas fa-paper-plane me-2"></i> Submit Report
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-md-6" data-aos="fade-left">
+        <div class="rounded-card p-0 overflow-hidden" style="height:480px;">
+            <div id="hazardMap" style="width:100%; height:100%;"></div>
+        </div>
+        <div class="text-center mt-2">
+            <button class="btn btn-sm btn-outline-secondary" onclick="useMyLocation()">
+                <i class="fas fa-crosshairs me-1"></i> Snap to My GPS
+            </button>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    let hazardMap, hazardMarker;
+
+    window.initHazardMap = function () {
+        hazardMap = new google.maps.Map(document.getElementById('hazardMap'), {
+            center: { lat: 33.7294, lng: 73.0931 },
+            zoom: 12, mapTypeId: 'terrain'
+        });
+
+        hazardMap.addListener('click', (e) => {
+            placeHazardPin(e.latLng.lat(), e.latLng.lng());
+        });
+    };
+
+    function placeHazardPin(lat, lng) {
+        const pos = { lat, lng };
+        if (!hazardMarker) {
+            hazardMarker = new google.maps.Marker({
+                position: pos, map: hazardMap,
+                animation: google.maps.Animation.DROP,
+                icon: { url: 'http://maps.google.com/mapfiles/ms/icons/yellow-dot.png' },
+                draggable: true
+            });
+            hazardMarker.addListener('dragend', (e) => {
+                placeHazardPin(e.latLng.lat(), e.latLng.lng());
+            });
+        } else {
+            hazardMarker.setPosition(pos);
+        }
+        document.getElementById('latInput').value = lat.toFixed(6);
+        document.getElementById('lngInput').value = lng.toFixed(6);
+        document.getElementById('coordsText').textContent = lat.toFixed(5) + ', ' + lng.toFixed(5);
+        document.getElementById('coordsPreview').classList.remove('d-none');
+        document.getElementById('noPinWarning').style.display = 'none';
+        hazardMap.panTo(pos);
+    }
+
+    function useMyLocation() {
+        if (!navigator.geolocation) { alert('Geolocation not supported.'); return; }
+        navigator.geolocation.getCurrentPosition(
+            pos => {
+                placeHazardPin(pos.coords.latitude, pos.coords.longitude);
+                hazardMap.setZoom(15);
+            },
+            () => alert('Could not detect location.')
+        );
+    }
+
+    function validateHazard() {
+        if (document.getElementById('latInput').value === '0' && document.getElementById('lngInput').value === '0') {
+            alert('Please click the map or use GPS to pin the hazard location.');
+            return false;
+        }
+        return true;
+    }
+</script>
+<script async defer
+    src="https://maps.googleapis.com/maps/api/js?key=@mapsKey&callback=initHazardMap">
+</script>
+}

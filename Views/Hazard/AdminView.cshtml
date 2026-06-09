@@ -1,0 +1,87 @@
+@model IEnumerable<HikeD.Models.HazardReport>
+@{
+    ViewData["Title"] = "Manage Hazards";
+    Layout = "_LayoutAdmin";
+    var hazards = Model?.ToList() ?? new List<HikeD.Models.HazardReport>();
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4" data-aos="fade-down">
+    <div>
+        <h2>Manage Hazards</h2>
+        <p class="text-muted">Approve, edit, or resolve user-reported hazards.</p>
+    </div>
+    <span class="badge bg-warning text-dark fs-6">@hazards.Count Total</span>
+</div>
+
+@if (!hazards.Any())
+{
+    <div class="text-center py-5">
+        <i class="fas fa-check-circle fa-3x text-success mb-3"></i>
+        <h5 class="text-muted">No hazard reports to review.</h5>
+    </div>
+}
+else
+{
+    <div class="row g-4">
+        @foreach (var h in hazards)
+        {
+            var borderColor = h.Severity == "High" ? "danger" : h.Severity == "Medium" ? "warning" : "info";
+            var badgeSeverityClass = h.Severity == "High" ? "bg-danger" : h.Severity == "Medium" ? "bg-warning text-dark" : "bg-info text-dark";
+            var badgeStatusClass = h.Status == "Active" ? "bg-success" : h.Status == "Pending" ? "bg-warning text-dark" : "bg-secondary";
+            <div class="col-md-6" data-aos="fade-up">
+                <div class="rounded-card border-start border-@borderColor border-4 @(h.Status == "Resolved" ? "opacity-75" : "")">
+                    <div class="d-flex justify-content-between align-items-start mb-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge @badgeSeverityClass">@h.Severity Severity</span>
+                            <span class="badge @badgeStatusClass">@h.Status</span>
+                        </div>
+                        <small class="text-muted">#@h.HazardId — @h.HazardType</small>
+                    </div>
+                    <h5 class="fw-bold">@h.HazardType — @(h.Trail?.Name ?? "Unknown Trail")</h5>
+                    <p class="text-muted"><i class="fas fa-map-marker-alt me-2 text-primary"></i>@(h.Trail?.Name ?? "Unknown")</p>
+                    @if (h.User != null)
+                    {
+                        <p class="small text-muted"><i class="fas fa-user me-1"></i>Reported by: @h.User.FullName</p>
+                    }
+                    @if (!string.IsNullOrEmpty(h.Description))
+                    {
+                        <p>@h.Description</p>
+                    }
+                    <hr>
+                    <div class="d-flex gap-2 flex-wrap">
+                        @if (h.Status == "Pending")
+                        {
+                            <form method="post" action="/Hazard/UpdateStatus" style="margin:0;">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@h.HazardId" />
+                                <input type="hidden" name="status" value="Active" />
+                                <button type="submit" class="btn btn-sm btn-success">
+                                    <i class="fas fa-check me-1"></i> Approve & Publish
+                                </button>
+                            </form>
+                        }
+                        @if (h.Status == "Active")
+                        {
+                            <form method="post" action="/Hazard/UpdateStatus" style="margin:0;">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@h.HazardId" />
+                                <input type="hidden" name="status" value="Resolved" />
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                    <i class="fas fa-check-double me-1"></i> Mark Resolved
+                                </button>
+                            </form>
+                        }
+                        <form method="post" action="/Hazard/Delete" style="margin:0;"
+                              onsubmit="return confirm('Remove this hazard report?');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@h.HazardId" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                <i class="fas fa-trash me-1"></i> Remove
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}

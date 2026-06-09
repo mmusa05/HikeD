@@ -1,0 +1,66 @@
+@model HikeD.Models.CommunityPost
+@{
+    ViewData["Title"] = "Edit Post";
+}
+
+<div class="mb-4 d-flex justify-content-between align-items-center" data-aos="fade-down">
+    <div>
+        <h2 class="fw-bold mb-1">Edit Post</h2>
+        <p class="text-muted">Update your community post.</p>
+    </div>
+    <a href="/Community/MyPosts" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-2"></i>My Posts</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-md-8" data-aos="fade-right">
+        <div class="rounded-card">
+            <form method="post" action="/Community/EditPost/@Model.PostId">
+                @Html.AntiForgeryToken()
+
+                <div class="form-floating mb-3">
+                    <input type="text" class="form-control" id="title" name="title"
+                           value="@Model.Title" placeholder="Title" required>
+                    <label for="title">Post Title</label>
+                </div>
+
+                <div class="mb-3">
+                    <label class="fw-bold mb-2">Category</label>
+                    <div class="d-flex gap-2 flex-wrap">
+                        @foreach (var cat in new[] { "Trail Reports", "Gear Tips", "Safety", "Photography", "Beginners" })
+                        {
+                            var btnClass = cat == "Trail Reports" ? "btn-outline-success" :
+                                           cat == "Gear Tips" ? "btn-outline-info" :
+                                           cat == "Safety" ? "btn-outline-warning" :
+                                           cat == "Photography" ? "btn-outline-secondary" : "btn-outline-primary";
+                            <input type="radio" class="btn-check" name="category" id="cat_@cat.Replace(" ", "_")"
+                                   value="@cat" @(Model.Category == cat ? "checked" : "")>
+                            <label class="btn @btnClass btn-sm rounded-pill" for="cat_@cat.Replace(" ", "_")">@cat</label>
+                        }
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="fw-bold mb-2" for="content">Your Story</label>
+                    <textarea class="form-control" id="content" name="content" rows="10" required>@Model.Content</textarea>
+                </div>
+
+                <div class="d-flex gap-3">
+                    <button type="submit" class="btn btn-primary-custom px-5 py-2 fw-bold">
+                        <i class="fas fa-save me-2"></i>Save Changes
+                    </button>
+                    <a href="/Community/MyPosts" class="btn btn-outline-secondary px-4 py-2">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-md-4" data-aos="fade-left">
+        <div class="rounded-card">
+            <h6 class="fw-bold mb-3"><i class="fas fa-info-circle text-info me-2"></i>Post Info</h6>
+            <div class="text-muted small">
+                <div class="mb-2"><strong>Created:</strong> @Model.CreatedAt.ToString("MMM dd, yyyy")</div>
+                <div class="mb-2"><strong>Category:</strong> @(Model.Category ?? "Uncategorized")</div>
+            </div>
+        </div>
+    </div>
+</div>

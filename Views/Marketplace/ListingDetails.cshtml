@@ -1,0 +1,74 @@
+@model HikeD.Models.MarketplaceListing
+@{
+    ViewData["Title"] = "Listing Details";
+    var sellerName = ViewBag.SellerName as string ?? "Seller";
+}
+
+<div class="mb-3" data-aos="fade-down">
+    <a href="/Marketplace" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left me-2"></i>Back to Marketplace</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-md-7" data-aos="fade-right">
+        <div class="rounded-card p-0 overflow-hidden mb-4">
+            @if (!string.IsNullOrEmpty(Model.ImagePath))
+            {
+                <img src="@Model.ImagePath" style="width:100%; height:380px; object-fit:cover;">
+            }
+            else
+            {
+                <div style="width:100%; height:220px; background:linear-gradient(135deg,#d4e8f0,#b8d9ec); display:flex; align-items:center; justify-content:center;">
+                    <i class="fas fa-image fa-4x text-secondary opacity-40"></i>
+                </div>
+            }
+        </div>
+        <div class="rounded-card">
+            <h3 class="fw-bold mb-1">@Model.Title</h3>
+            <div class="d-flex gap-2 mb-3">
+                @if (!string.IsNullOrEmpty(Model.Category))
+                {
+                    <span class="badge bg-light text-dark border">@Model.Category</span>
+                }
+                @if (!string.IsNullOrEmpty(Model.Condition))
+                {
+                    <span class="badge bg-success">@Model.Condition</span>
+                }
+            </div>
+            <h4 class="text-success fw-bold mb-4">$@Model.Price.ToString("0.00")</h4>
+            <h6 class="fw-bold mb-2">Description</h6>
+            <p class="text-muted">@Model.Description</p>
+            <hr>
+            <div class="row g-3 text-center">
+                <div class="col-6">
+                    <div class="text-muted small">Condition</div>
+                    <div class="fw-bold">@(Model.Condition ?? "Not specified")</div>
+                </div>
+                <div class="col-6">
+                    <div class="text-muted small">Listed</div>
+                    <div class="fw-bold">@Model.CreatedAt.ToString("MMM dd, yyyy")</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-5" data-aos="fade-left">
+        <div class="rounded-card mb-4">
+            <div class="d-flex align-items-center gap-3 mb-4">
+                <img src="https://ui-avatars.com/api/?name=@Uri.EscapeDataString(sellerName)&background=1a6eb5&color=fff&size=48" class="rounded-circle">
+                <div>
+                    <div class="fw-bold">@sellerName</div>
+                    <div class="text-muted small">Member seller</div>
+                </div>
+            </div>
+            @if (!string.IsNullOrEmpty(Model.ContactInfo))
+            {
+                <div class="alert alert-success border-0 py-2 px-3 small mb-3">
+                    <i class="fas fa-phone me-1"></i><strong>Contact:</strong> @Model.ContactInfo
+                </div>
+            }
+            <div class="alert alert-info border-0 py-2 px-3 small mb-0">
+                <i class="fas fa-info-circle me-1"></i>Always meet in a public place. Never send payment before seeing the item.
+            </div>
+        </div>
+    </div>
+</div>

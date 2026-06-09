@@ -1,0 +1,105 @@
+@model IEnumerable<HikeD.Models.MarketplaceListing>
+@{
+    ViewData["Title"] = "Gear Marketplace";
+    var listings = Model?.ToList() ?? new List<HikeD.Models.MarketplaceListing>();
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4" data-aos="fade-down">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="fas fa-store text-success me-2"></i>Gear Marketplace</h2>
+        <p class="text-muted">Buy and sell hiking gear with the community.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/Marketplace/MyListings" class="btn btn-outline-secondary"><i class="fas fa-list me-2"></i>My Listings</a>
+        <a href="/Marketplace/CreateListing" class="btn btn-primary-custom"><i class="fas fa-plus me-2"></i>Sell Gear</a>
+    </div>
+</div>
+
+<!-- Search & Filter bar -->
+<div class="rounded-card mb-4 py-3" data-aos="fade-up">
+    <div class="row g-3 align-items-center">
+        <div class="col-md-7">
+            <div class="input-group">
+                <span class="input-group-text bg-transparent border-end-0"><i class="fas fa-search text-muted"></i></span>
+                <input type="text" class="form-control border-start-0" id="searchInput"
+                       placeholder="Search boots, tents, backpacks..." oninput="filterListings()">
+            </div>
+        </div>
+        <div class="col-md-3">
+            <select class="form-select" id="categoryFilter" onchange="filterListings()">
+                <option value="">All Categories</option>
+                <option value="Footwear">Footwear</option>
+                <option value="Backpacks">Backpacks</option>
+                <option value="Tents & Shelter">Tents & Shelter</option>
+                <option value="Navigation">Navigation</option>
+                <option value="Clothing">Clothing</option>
+                <option value="Safety Gear">Safety Gear</option>
+            </select>
+        </div>
+    </div>
+</div>
+
+@if (!listings.Any())
+{
+    <div class="text-center py-5">
+        <i class="fas fa-store fa-3x text-muted mb-3"></i>
+        <h5 class="text-muted">No listings yet. Be the first to sell!</h5>
+        <a href="/Marketplace/CreateListing" class="btn btn-primary-custom mt-3">List Your Gear</a>
+    </div>
+}
+else
+{
+    <div class="row g-4" id="listingsGrid">
+        @foreach (var listing in listings)
+        {
+            <div class="col-md-4 listing-card" data-category="@listing.Category" data-title="@listing.Title.ToLower()" data-aos="fade-up">
+                <div class="rounded-card p-0 overflow-hidden h-100">
+                    @if (!string.IsNullOrEmpty(listing.ImagePath))
+                    {
+                        <img src="@listing.ImagePath" style="width:100%; height:180px; object-fit:cover;">
+                    }
+                    else
+                    {
+                        <div class="d-flex align-items-center justify-content-center bg-success bg-opacity-10"
+                             style="height:180px;">
+                            <i class="fas fa-hiking fa-3x text-success opacity-50"></i>
+                        </div>
+                    }
+                    <div class="p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="badge bg-secondary">@listing.Category</span>
+                            @if (!string.IsNullOrEmpty(listing.Condition))
+                            {
+                                <span class="badge bg-info text-dark">@listing.Condition</span>
+                            }
+                        </div>
+                        <h6 class="fw-bold">@listing.Title</h6>
+                        <p class="text-muted small mb-2">@(listing.Description?.Length > 80 ? listing.Description.Substring(0, 80) + "..." : listing.Description)</p>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-bold text-success fs-5">$@listing.Price.ToString("0.00")</span>
+                            <a href="/Marketplace/ListingDetails/@listing.ListingId" class="btn btn-outline-success btn-sm">
+                                View Details
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@section Scripts {
+<script>
+    function filterListings() {
+        const search = document.getElementById('searchInput').value.toLowerCase();
+        const category = document.getElementById('categoryFilter').value;
+        document.querySelectorAll('.listing-card').forEach(card => {
+            const title = card.getAttribute('data-title') || '';
+            const cat = card.getAttribute('data-category') || '';
+            const matchSearch = !search || title.includes(search);
+            const matchCat = !category || cat === category;
+            card.style.display = (matchSearch && matchCat) ? '' : 'none';
+        });
+    }
+</script>
+}

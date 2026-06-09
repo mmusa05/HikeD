@@ -1,0 +1,339 @@
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Plan a Trip";
+    var trails = ViewBag.Trails as IEnumerable<HikeD.Models.Trail> ?? new List<HikeD.Models.Trail>();
+    var mapsKey = ViewBag.GoogleMapsApiKey as string ?? "";
+    var weatherKey = ViewBag.OpenWeatherApiKey as string ?? "";
+
+    // Serialize trail coords for JS
+    var trailsJson = JsonSerializer.Serialize(trails.Select(t => new {
+        id = t.TrailId, name = t.Name, lat = t.Latitude, lng = t.Longitude, location = t.Location,
+        difficulty = t.Difficulty, distanceKm = t.DistanceKm
+    }));
+}
+
+
+<div class="mb-4" data-aos="fade-down">
+    <h2>Plan Your Adventure</h2>
+    <p class="text-muted">Prepare for your next hike with live weather and trail preview.</p>
+</div>
+
+<div class="row g-4" x-data="tripPlanner()">
+    <div class="col-md-8" data-aos="fade-right">
+        <div class="rounded-card">
+            <!-- Progress Indicator -->
+            <div class="d-flex justify-content-between mb-5 position-relative align-items-center">
+                <div class="position-absolute top-50 start-0 w-100 bg-secondary bg-opacity-25" style="height: 2px; z-index: 0; transform: translateY(-50%);"></div>
+                <div class="position-absolute top-50 start-0 bg-success" style="height: 2px; z-index: 1; transform: translateY(-50%); transition: width 0.4s ease;" :style="'width: ' + ((step-1)*50) + '%'"></div>
+                <template x-for="n in [1,2,3]" :key="n">
+                    <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold position-relative"
+                         :class="step >= n ? 'bg-success text-white' : 'bg-light text-muted border'"
+                         style="width: 42px; height: 42px; z-index: 2; transition: all 0.3s; flex-shrink: 0;"
+                         x-text="n"></div>
+                </template>
+            </div>
+
+            <form method="post" action="/Trip/Create" id="tripForm">
+                @Html.AntiForgeryToken()
+
+                <!-- Step 1: Trail & Date -->
+                <div x-show="step === 1" x-transition>
+                    <h4 class="mb-4"><i class="fas fa-map-marker-alt text-success me-2"></i>Where and When?</h4>
+                    <div class="form-floating mb-4">
+                        <select class="form-select" id="trailSelect" name="trailId" x-model="selectedTrailId"
+                                @@change="onTrailChange()" required>
+                            <option value="">Select a trail...</option>
+                            @foreach (var trail in trails)
+                            {
+                                <option value="@trail.TrailId">@trail.Name</option>
+                            }
+                        </select>
+                        <label for="trailSelect">Select Trail</label>
+                    </div>
+
+                    <!-- Trail mini-map preview -->
+                    <div id="trailMapPreview" style="display:none; height:200px; border-radius:12px; overflow:hidden; margin-bottom:1rem; border:1px solid var(--border-color);"></div>
+
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <div class="form-floating">
+                                <input type="date" class="form-control" id="tripDate" name="tripDate" x-model="tripDate" required>
+                                <label for="tripDate">Start Date</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-floating">
+                                <input type="number" class="form-control" id="duration" name="durationDays" x-model="duration" value="1" min="1">
+                                <label for="duration">Duration (Days)</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-end">
+                        <button type="button" class="btn btn-primary-custom px-4" @@click="nextStep()">
+                            Next Step <i class="fas fa-arrow-right ms-2"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Step 2: Weather & Preparation -->
+                <div x-show="step === 2" x-transition>
+                    <h4 class="mb-4"><i class="fas fa-cloud-sun text-info me-2"></i>Weather & Preparation</h4>
+
+                    <!-- Live Weather Card -->
+                    <div id="weatherCard" class="rounded p-4 mb-4" style="background: linear-gradient(135deg, #1a6eb5 0%, #0e4d8a 100%); color:white;">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div>
+                                <h5 class="mb-1 fw-bold" x-text="selectedTrailName || 'Your Trail'"></h5>
+                                <small class="opacity-75" x-text="tripDate ? new Date(tripDate + 'T00:00:00').toLocaleDateString('en-US',{weekday:'long', month:'long', day:'numeric'}) : 'Select a date'"></small>
+                            </div>
+                            <i id="wCardIcon" class="fas fa-cloud-sun fa-3x opacity-75"></i>
+                        </div>
+                        <div id="weatherLoading" class="text-center py-2">
+                            <div class="spinner-border spinner-border-sm text-white me-2" role="status"></div>
+                            <span class="small opacity-75">Loading weather...</span>
+                        </div>
+                        <div id="weatherData" style="display:none;">
+                            <div class="d-flex align-items-end gap-3 mb-3">
+                                <span id="wTemp" class="fw-bold" style="font-size:3rem; line-height:1;">--</span>
+                                <div>
+                                    <div id="wDesc" class="fw-bold opacity-90 text-capitalize">--</div>
+                                    <div class="opacity-75 small">Feels like <span id="wFeels">--</span></div>
+                                </div>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-4 text-center">
+                                    <i class="fas fa-tint mb-1 opacity-75"></i>
+                                    <div id="wHumidity" class="fw-bold">--%</div>
+                                    <div class="opacity-60" style="font-size:.7rem;">Humidity</div>
+                                </div>
+                                <div class="col-4 text-center">
+                                    <i class="fas fa-wind mb-1 opacity-75"></i>
+                                    <div id="wWind" class="fw-bold">-- m/s</div>
+                                    <div class="opacity-60" style="font-size:.7rem;">Wind</div>
+                                </div>
+                                <div class="col-4 text-center">
+                                    <i class="fas fa-eye mb-1 opacity-75"></i>
+                                    <div id="wVis" class="fw-bold">-- km</div>
+                                    <div class="opacity-60" style="font-size:.7rem;">Visibility</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="weatherError" style="display:none;" class="opacity-75 small">
+                            <i class="fas fa-exclamation-circle me-1"></i> Weather unavailable. Check your API key in appsettings.json.
+                        </div>
+                    </div>
+
+                    <!-- Packing checklist based on weather -->
+                    <div class="rounded-card mb-4" style="background:var(--card-bg);">
+                        <h6 class="fw-bold mb-2"><i class="fas fa-backpack me-2 text-success"></i>Smart Packing List</h6>
+                        <ul class="small text-muted ps-3 mb-0" id="packingList">
+                            <li>Water (at least 2L per person per day)</li>
+                            <li>First aid kit</li>
+                            <li>Trail map & compass</li>
+                            <li>Emergency whistle</li>
+                        </ul>
+                    </div>
+
+                    <div class="d-flex justify-content-between">
+                        <button type="button" class="btn btn-outline-secondary px-4" @@click="step = 1">
+                            <i class="fas fa-arrow-left me-2"></i> Back
+                        </button>
+                        <button type="button" class="btn btn-primary-custom px-4" @@click="nextStep()">
+                            Next Step <i class="fas fa-arrow-right ms-2"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Step 3: Review & Confirm -->
+                <div x-show="step === 3" x-transition>
+                    <h4 class="mb-4"><i class="fas fa-check-circle text-success me-2"></i>Review & Confirm</h4>
+                    <div class="rounded-card mb-4" style="background: var(--card-bg);">
+                        <div class="row g-3">
+                            <div class="col-6">
+                                <div class="text-muted small">Trail</div>
+                                <div class="fw-bold" x-text="selectedTrailName || '—'"></div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-muted small">Start Date</div>
+                                <div class="fw-bold" x-text="tripDate || '—'"></div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-muted small">Duration</div>
+                                <div class="fw-bold" x-text="duration + ' day(s)'"></div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-muted small">Weather at Trail</div>
+                                <div class="fw-bold" id="reviewWeather">—</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <button type="button" class="btn btn-outline-secondary px-4" @@click="step = 2">
+                            <i class="fas fa-arrow-left me-2"></i> Back
+                        </button>
+                        <input type="hidden" id="weatherConditionInput" name="weatherCondition" value="Unavailable" />
+                        <button type="submit" class="btn btn-success px-5 fw-bold">
+                            <i class="fas fa-check me-2"></i> Confirm Trip
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-md-4" data-aos="fade-left">
+        <div class="rounded-card">
+            <h6 class="fw-bold mb-3"><i class="fas fa-info-circle text-info me-2"></i>Trail Info</h6>
+            <p class="text-muted small" x-text="selectedTrailName ? 'Planning a trip to ' + selectedTrailName + '.' : 'Select a trail to get started.'"></p>
+            <div id="trailInfoPanel" style="display:none;" class="small">
+                <hr>
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted">Difficulty</span>
+                    <span id="infodifficulty" class="fw-bold"></span>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted">Distance</span>
+                    <span id="infodistance" class="fw-bold"></span>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted">Location</span>
+                    <span id="infolocation" class="fw-bold"></span>
+                </div>
+            </div>
+            <hr>
+            <h6 class="fw-bold mb-2">Safety Tips</h6>
+            <ul class="small text-muted ps-3">
+                <li>Check weather 24h before</li>
+                <li>Carry more water than needed</li>
+                <li>Share your itinerary</li>
+                <li>Download offline maps</li>
+                <li>Know emergency contacts</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    const trailsData = @Html.Raw(trailsJson);
+    const weatherApiKey = '@weatherKey';
+    let tripMap = null, tripMarker = null;
+    let currentWeatherSummary = '—';
+
+    window.initTripMap = function () {};
+
+    function tripPlanner() {
+        return {
+            step: 1,
+            selectedTrailId: '',
+            selectedTrailName: '',
+            tripDate: '',
+            duration: 1,
+            onTrailChange() {
+                const sel = document.getElementById('trailSelect');
+                this.selectedTrailName = sel.options[sel.selectedIndex]?.text || '';
+                const trail = trailsData.find(t => t.id == this.selectedTrailId);
+                if (trail) {
+                    showTrailMapPreview(trail);
+                    showTrailInfo(trail);
+                }
+            },
+            nextStep() {
+                if (this.step === 1 && !this.selectedTrailId) { alert('Please select a trail.'); return; }
+                if (this.step === 1 && !this.tripDate) { alert('Please select a start date.'); return; }
+                if (this.step === 1) {
+                    const trail = trailsData.find(t => t.id == this.selectedTrailId);
+                    if (trail && trail.lat && trail.lng) loadWeather(trail.lat, trail.lng);
+                }
+                if (this.step === 2) {
+                    document.getElementById('reviewWeather').textContent = currentWeatherSummary;
+                }
+                if (this.step < 3) this.step++;
+            }
+        };
+    }
+
+    function showTrailMapPreview(trail) {
+        const preview = document.getElementById('trailMapPreview');
+        preview.style.display = 'block';
+        if (!tripMap) {
+            tripMap = new google.maps.Map(preview, {
+                center: { lat: trail.lat || 33.7294, lng: trail.lng || 73.0931 },
+                zoom: 13, mapTypeId: 'terrain', disableDefaultUI: false
+            });
+            tripMarker = new google.maps.Marker({
+                position: { lat: trail.lat, lng: trail.lng },
+                map: tripMap, title: trail.name,
+                animation: google.maps.Animation.DROP
+            });
+        } else {
+            const pos = { lat: trail.lat, lng: trail.lng };
+            tripMap.setCenter(pos);
+            tripMarker.setPosition(pos);
+            tripMap.setZoom(13);
+        }
+        new google.maps.InfoWindow({ content: `<b>${trail.name}</b><br><small>${trail.location}</small>` })
+            .open(tripMap, tripMarker);
+    }
+
+    function showTrailInfo(trail) {
+        document.getElementById('trailInfoPanel').style.display = 'block';
+        document.getElementById('infodifficulty').textContent = trail.difficulty;
+        document.getElementById('infodistance').textContent = trail.distanceKm + ' km';
+        document.getElementById('infolocation').textContent = trail.location;
+    }
+
+    async function loadWeather(lat, lng) {
+            
+        if (!weatherApiKey || weatherApiKey === 'YOUR_OPENWEATHER_API_KEY') {
+            document.getElementById('weatherLoading').style.display = 'none';
+            document.getElementById('weatherError').style.display = 'block';
+            return;
+        }
+        document.getElementById('weatherLoading').style.display = 'block';
+        document.getElementById('weatherData').style.display = 'none';
+        document.getElementById('weatherError').style.display = 'none';
+        try {
+            const r = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lng}&units=metric&appid=${weatherApiKey}`);
+            const d = await r.json();
+            if (d.cod !== 200) throw new Error(d.message);
+
+            const temp = Math.round(d.main.temp);
+            const feels = Math.round(d.main.feels_like);
+            const desc = d.weather[0].description;
+            const id = d.weather[0].id;
+
+            document.getElementById('wTemp').textContent = temp + '°C';
+            document.getElementById('wDesc').textContent = desc;
+            document.getElementById('wFeels').textContent = feels + '°C';
+            document.getElementById('wHumidity').textContent = d.main.humidity + '%';
+            document.getElementById('wWind').textContent = d.wind.speed + ' m/s';
+            document.getElementById('wVis').textContent = ((d.visibility || 0) / 1000).toFixed(1) + ' km';
+
+            const iconEl = document.getElementById('wCardIcon');
+            iconEl.className = 'fas fa-3x opacity-75 ' + (id >= 800 ? (id === 800 ? 'fa-sun' : 'fa-cloud-sun') : id >= 700 ? 'fa-smog' : id >= 600 ? 'fa-snowflake' : id >= 500 ? 'fa-cloud-rain' : id >= 300 ? 'fa-cloud-drizzle' : 'fa-bolt');
+
+            currentWeatherSummary = `${temp}°C, ${desc}`;
+                document.getElementById('weatherConditionInput').value = `${temp}°C, ${desc}`;
+
+            // Smart packing list
+            const items = ['Water (2L+ per person per day)', 'First aid kit', 'Trail map', 'Emergency whistle'];
+            if (temp < 10) items.push('Warm layers / down jacket');
+            if (temp > 30) items.push('Sunscreen SPF 50+', 'Extra water');
+            if (id >= 200 && id < 700) items.push('Rain jacket / poncho', 'Waterproof bag covers');
+            if (id >= 600 && id < 700) items.push('Trekking poles', 'Snow gaiters');
+            if (d.wind.speed > 10) items.push('Windproof jacket');
+            document.getElementById('packingList').innerHTML = items.map(i => `<li>${i}</li>`).join('');
+
+            document.getElementById('weatherLoading').style.display = 'none';
+            document.getElementById('weatherData').style.display = 'block';
+        } catch (e) {
+            document.getElementById('weatherLoading').style.display = 'none';
+            document.getElementById('weatherError').style.display = 'block';
+        }
+    }
+</script>
+<script async defer
+    src="https://maps.googleapis.com/maps/api/js?key=@mapsKey&callback=initTripMap">
+</script>
+}

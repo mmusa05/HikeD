@@ -1,0 +1,117 @@
+@{
+    ViewData["Title"] = "Dashboard";
+    Layout = "_LayoutAdmin";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4" data-aos="fade-down">
+    <div>
+        <h2 class="mb-1">Admin Dashboard</h2>
+        <p class="text-muted">Welcome back, system overview is looking good.</p>
+    </div>
+    <div>
+        <button class="btn btn-primary-custom"><i class="fas fa-download me-2"></i> Generate Report</button>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-md-3" data-aos="fade-up" data-aos-delay="100">
+        <div class="rounded-card text-center">
+            <div class="d-inline-flex align-items-center justify-content-center bg-primary bg-opacity-10 rounded-circle mb-3" style="width: 60px; height: 60px;">
+                <i class="fas fa-users fa-2x text-primary"></i>
+            </div>
+            <h3>@ViewBag.TotalUsers</h3>
+            <p class="text-muted mb-0">Total Users</p>
+        </div>
+    </div>
+    <div class="col-md-3" data-aos="fade-up" data-aos-delay="200">
+        <div class="rounded-card text-center">
+            <div class="d-inline-flex align-items-center justify-content-center bg-success bg-opacity-10 rounded-circle mb-3" style="width: 60px; height: 60px;">
+                <i class="fas fa-map-marked-alt fa-2x text-success"></i>
+            </div>
+            <h3>@ViewBag.ActiveTrails</h3>
+            <p class="text-muted mb-0">Active Trails</p>
+        </div>
+    </div>
+    <div class="col-md-3" data-aos="fade-up" data-aos-delay="300">
+        <div class="rounded-card text-center">
+            <div class="d-inline-flex align-items-center justify-content-center bg-warning bg-opacity-10 rounded-circle mb-3" style="width: 60px; height: 60px;">
+                <i class="fas fa-exclamation-triangle fa-2x text-warning"></i>
+            </div>
+            <h3>@ViewBag.OpenHazards</h3>
+            <p class="text-muted mb-0">Open Hazards</p>
+        </div>
+    </div>
+    <div class="col-md-3" data-aos="fade-up" data-aos-delay="400">
+        <div class="rounded-card text-center">
+            <div class="d-inline-flex align-items-center justify-content-center bg-danger bg-opacity-10 rounded-circle mb-3" style="width: 60px; height: 60px;">
+                <i class="fas fa-ambulance fa-2x text-danger"></i>
+            </div>
+            <h3>@ViewBag.ActiveEmergencies</h3>
+            <p class="text-muted mb-0">Active Emergencies</p>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-md-8" data-aos="fade-right">
+        <div class="rounded-card">
+            <h4 class="mb-4">Activity Overview</h4>
+            <canvas id="activityChart" height="100"></canvas>
+        </div>
+    </div>
+    <div class="col-md-4" data-aos="fade-left">
+        <div class="rounded-card h-100">
+            <h4 class="mb-4">Recent Alerts</h4>
+            <div class="d-flex align-items-center p-3 mb-2 rounded bg-danger bg-opacity-10 border border-danger border-opacity-25">
+                <i class="fas fa-sos fa-2x text-danger me-3"></i>
+                <div>
+                    <h6 class="mb-0 fw-bold">SOS Triggered</h6>
+                    <small class="text-muted">Eagle Peak Trail • 10 mins ago</small>
+                </div>
+            </div>
+            <div class="d-flex align-items-center p-3 mb-2 rounded bg-warning bg-opacity-10 border border-warning border-opacity-25">
+                <i class="fas fa-tree fa-2x text-warning me-3"></i>
+                <div>
+                    <h6 class="mb-0 fw-bold">Fallen Tree Reported</h6>
+                    <small class="text-muted">River Loop • 2 hours ago</small>
+                </div>
+            </div>
+            <div class="d-flex align-items-center p-3 rounded bg-info bg-opacity-10 border border-info border-opacity-25">
+                <i class="fas fa-cloud-rain fa-2x text-info me-3"></i>
+                <div>
+                    <h6 class="mb-0 fw-bold">Weather Warning</h6>
+                    <small class="text-muted">Heavy rain expected tomorrow</small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const ctx = document.getElementById('activityChart').getContext('2d');
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                datasets: [{
+                    label: 'Active Hikers',
+                    data: [120, 150, 180, 130, 210, 350, 310],
+                    borderColor: '#4A7C59',
+                    backgroundColor: 'rgba(74, 124, 89, 0.2)',
+                    tension: 0.4,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    y: { beginAtZero: true }
+                }
+            }
+        });
+    </script>
+}
